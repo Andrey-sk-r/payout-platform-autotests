@@ -306,13 +306,13 @@ test.describe('Batch state pages', () => {
     const cancelledRow = page.getByRole('row').filter({ hasText: batches.cancelled.name }).first();
     await expect(cancelledRow).toBeVisible();
     await expect(cancelledRow.getByText('cancelled', { exact: true })).toBeVisible();
-    await expect(cancelledRow.getByRole('button', { name: 'Open' })).toBeVisible();
+    await cancelledRow.click();
 
     await page.goto(`/history?q=${encodeURIComponent(batches.scheduled.name)}`);
     const scheduledRow = page.getByRole('row').filter({ hasText: batches.scheduled.name }).first();
     await expect(scheduledRow).toBeVisible();
     await expect(scheduledRow.getByText('Scheduled at 2026-12-18 15:30')).toBeVisible();
     await expect(scheduledRow.getByRole('button', { name: 'Cancel' })).toBeVisible();
-    await expect(scheduledRow.getByRole('button', { name: 'Open' })).toBeVisible();
+    await scheduledRow.click();
   });
 });

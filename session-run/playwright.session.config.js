@@ -4,6 +4,12 @@ const dotenv = require('dotenv');
 
 dotenv.config({ path: path.resolve(__dirname, '.env.stage') });
 
+// Stage uses the daily non-secret test OTP: 0000MMDD.  Do not reuse a value
+// left in .env.stage from an earlier day, otherwise every authenticated test
+// starts with expired credentials.
+const now = new Date();
+process.env.PLATFORM_EMAIL_OTP = `0000${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+
 const statePath = path.resolve(__dirname, '.auth', 'session-state.json');
 
 module.exports = defineConfig({

@@ -1,0 +1,71 @@
+{
+  "story": "SO-3499",
+  "environment": "stage",
+  "runId": "<UTC_DATE_RUN_SUFFIX>",
+  "builds": {
+    "backend": "<VERIFY_DEPLOY_SHA>",
+    "payoutApp": "<VERIFY_DEPLOY_SHA>",
+    "hermes": "<VERIFY_DEPLOY_SHA>"
+  },
+  "origins": {
+    "payoutApi": "<STAGE_API_ORIGIN>",
+    "payoutUi": "<STAGE_UI_ORIGIN>",
+    "hermes": "<STAGE_HERMES_ORIGIN>"
+  },
+  "organisations": {
+    "A": {
+      "uuid": "99bb3fa7-701d-4cca-8696-bd0ac7c5cb7b",
+      "name": "lightweight"
+    },
+    "B": {
+      "uuid": "9d48f1ad-6145-4520-9128-96c1468eb4d7",
+      "name": "2nd test organisation"
+    },
+    "C": {
+      "uuid": "d73a7c6a-97a8-4d9c-b03e-0e5085e4059e",
+      "name": "3rd test organisation"
+    }
+  },
+  "qaEmailDomain": "<CONTROLLED_QA_DOMAIN>",
+  "identities": [
+    {
+      "persona": "Alice",
+      "submittedEmail": "MultiOrg.Alice.20261009R1@example.test",
+      "storedEmail": "multiorg.alice.20261009r1@example.test",
+      "userUuid": "01a12031-db08-7955-94a2-cd73c45a53b6",
+      "memberships": {
+        "A": {
+          "uuid": "01a12031-db1b-7d68-8e0c-9fa5815b4868",
+          "roles": ["payout_admin", "payout_maker"],
+          "status": "active"
+        }
+      },
+      "note": "Created in Stage Hermes 2026-10-09. Password is intentionally not recorded here. B/C memberships are not yet created: 2026-10-09 Hermes 'Link to Another Organisation' was attempted for B with payout_checker/active and was rejected by backend because the submitted phone was a JSON number while the API requires a string (json.UnmarshalTypeError)."
+    }
+  ],
+  "entities": [],
+  "opensearch": {
+    "mode": "<browser-or-api>",
+    "dataView": "<DISCOVER>",
+    "fieldMap": {
+      "timestamp": "<DISCOVER>",
+      "environment": "<DISCOVER>",
+      "recipient": "<DISCOVER>",
+      "organisation": "<DISCOVER>",
+      "event": "<DISCOVER>",
+      "entity": "<DISCOVER>",
+      "trace": "<DISCOVER>",
+      "messageId": "<DISCOVER>",
+      "stage": "<DISCOVER>"
+    }
+  },
+  "dependencies": {
+    "mailContent": "UNCONFIRMED",
+    "expiredInvitationFixtures": "UNCONFIRMED",
+    "legacyBaseline": "UNCONFIRMED",
+    "rolloutEvidence": "UNCONFIRMED",
+    "hermesRestrictedUser": "UNCONFIRMED"
+  },
+  "secrets": "Store only in local ignored env or CI secret store; no values in manifest"
+}
+

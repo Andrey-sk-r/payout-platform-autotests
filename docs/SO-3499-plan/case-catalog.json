@@ -1,0 +1,3730 @@
+{
+  "story": "SO-3499",
+  "environment": "stage",
+  "date": "2026-10-08",
+  "sourceCommit": "b1db3ec950a19632801e7fc1a13888194eacea6f",
+  "cases": [
+    {
+      "id": "SO-3500-001",
+      "ticket": "SO-3500",
+      "title": "Одна identity, три независимые membership",
+      "method": "API+Hermes UI",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Новый email, AdminA/B/C, F1",
+      "steps": [
+        "Создать A",
+        "тем же email связать B и C",
+        "прочитать три строки Hermes и org-user карточки."
+      ],
+      "expected": "Один user_uuid во всех org, три пары user/org, роли и статусы индивидуальны; число identity не выросло после link B/C.",
+      "recovery": "Сохранить fixture.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3500.md"
+    },
+    {
+      "id": "SO-3500-002",
+      "ticket": "SO-3500",
+      "title": "UNIQUE user/org при повторе и двух одновременных create",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "Новый email; два изолированных create-клиента",
+      "steps": [
+        "Отправить два одинаковых валидных create A одновременно",
+        "затем повторить после успеха",
+        "прочитать список."
+      ],
+      "expected": "Ровно одна membership/identity, один успешный create, остальные доменные conflict; не internal.db/500; исходные роли не перезаписаны.",
+      "recovery": "Прочитать состояние прежде любого retry.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3500.md"
+    },
+    {
+      "id": "SO-3500-003",
+      "ticket": "SO-3500",
+      "title": "Baseline legacy active/pending/disabled",
+      "method": "API+операторские доказательства",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Legacy baseline по каждому статусу, migration log/снимок до",
+      "steps": [
+        "Сопоставить user UUID/email/verified и роли/status/org/invite/audit до/после",
+        "получить операторский read-only результат mapping."
+      ],
+      "expected": "1 legacy row → 1 исходная membership; UUID identity сохранён; pending invite доступен по исходной ссылке если не истёк; active/disabled старые токены invite не оживают.",
+      "recovery": "Без baseline BLOCKED migration, новые users не заменяют.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3500.md"
+    },
+    {
+      "id": "SO-3500-004",
+      "ticket": "SO-3500",
+      "title": "Аудит до split читается после disable актору",
+      "method": "API+UI",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Legacy batch/beneficiary/invoice и известный author UUID",
+      "steps": [
+        "Открыть историю/детали владельцем",
+        "отключить тестового автора в A",
+        "повторить чтение."
+      ],
+      "expected": "Автор и имена/UUID сохранены, история доступна владельцу A; actor не превращается в другого человека; чужая org не получает объект.",
+      "recovery": "Enable тестового автора по F5 если нужно.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3500.md"
+    },
+    {
+      "id": "SO-3500-005",
+      "ticket": "SO-3500",
+      "title": "Физическая схема и индексы",
+      "method": "Операторский read-only",
+      "priority": "P1",
+      "provenance": "J/Q07",
+      "preconditions": "DDL evidence от владельца Stage",
+      "steps": [
+        "Сопоставить таблицы/колонки/unique/index/constraints с SO-3500 и исходной миграцией."
+      ],
+      "expected": "Нет новой payout_user или read-only view вместо identity; last_selected присутствует; UNIQUE пары и invite/org индексы; FK/JSON расхождение отдельно Q07.",
+      "recovery": "Никаких DDL/SQL writes.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3500.md"
+    },
+    {
+      "id": "SO-3500-006",
+      "ticket": "SO-3500",
+      "title": "Поля identity глобальные, status/roles локальные",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "F1 A/B accepted",
+      "steps": [
+        "Изменить имя через A, roles/status B отдельно",
+        "перечитать обе карточки и /me."
+      ],
+      "expected": "Имя общее; B roles/status не переписывают A; email_verified относится к identity.",
+      "recovery": "Восстановить baseline.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3500.md"
+    },
+    {
+      "id": "SO-3500-007",
+      "ticket": "SO-3500",
+      "title": "Новые identity создаются при сохранённых legacy колонках",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "Подтверждён split build; F3 и Hermes new user",
+      "steps": [
+        "Создать обоими публичными потоками",
+        "пройти bootstrap/login",
+        "прочитать список."
+      ],
+      "expected": "Нет NOT NULL/scan ошибок, identity и membership доступны; наличие deprecated колонок допустимо.",
+      "recovery": "Сохранить созданных.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3500.md"
+    },
+    {
+      "id": "SO-3500-008",
+      "ticket": "SO-3500",
+      "title": "Отклонение несуществующего org и неизвестных ролей/status",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "J/R",
+      "preconditions": "Hermes create payload, новый email на вариант",
+      "steps": [
+        "По одному варьировать unknown organisation_uuid, role, status, пустой roles",
+        "затем корректный create тем же адресом."
+      ],
+      "expected": "Невалидный ввод отклонён без orphan identity; корректная попытка создаёт ровно одну пару.",
+      "recovery": "Manifest каждого варианта.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3500.md"
+    },
+    {
+      "id": "SO-3501-001",
+      "ticket": "SO-3501",
+      "title": "Login выбирает последний active",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Alice A/B/C accepted",
+      "steps": [
+        "Login",
+        "switch B",
+        "новый OTP login в независимом клиенте",
+        "/me и decode JWT."
+      ],
+      "expected": "user_uuid тот же, org_uuid=B, roles ровно B, is_current только B; новый login не меняет C.",
+      "recovery": "Оставить выбранную B в manifest.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3501.md"
+    },
+    {
+      "id": "SO-3501-002",
+      "ticket": "SO-3501",
+      "title": "Fallback если last_selected отключён",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Alice last_selected=B, A/C active",
+      "steps": [
+        "AdminB disable B",
+        "новый login",
+        "/me."
+      ],
+      "expected": "Выбрана допустимая active A/C по детерминированному порядку C-кода; B отсутствует в active; не pending/disabled.",
+      "recovery": "Восстановить B, login не считать восстановлением B.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3501.md"
+    },
+    {
+      "id": "SO-3501-003",
+      "ticket": "SO-3501",
+      "title": "Первый active без last_selected",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "Новая Hermes identity с A/B active, ни разу не логинилась",
+      "steps": [
+        "Создать A раньше B, затем первый OTP login."
+      ],
+      "expected": "Открылась самая ранняя active по membership id; если порядок недоказуем, assert принадлежности active и зафиксировать limitation.",
+      "recovery": "Не обнулять last_selected SQL.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3501.md"
+    },
+    {
+      "id": "SO-3501-004",
+      "ticket": "SO-3501",
+      "title": "Неправильный первый/второй фактор",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "Active пользователь, отдельный OTP запрос на вариант",
+      "steps": [
+        "Wrong password request-otp",
+        "затем correct password + wrong OTP",
+        "отдельно чужой temp_token и spent OTP",
+        "после новый корректный login."
+      ],
+      "expected": "Неверные факторы не дают токены/активацию; корректная новая пара работает; невалидный фактор не сменил org/пароль.",
+      "recovery": "Не устраивать подбор, один запрос каждого вида.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3501.md"
+    },
+    {
+      "id": "SO-3501-005",
+      "ticket": "SO-3501",
+      "title": "JWT core claims на login/refresh/switch",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Alice",
+      "steps": [
+        "Decode payload полученных настоящих токенов",
+        "сверить /me и доступ к объектам."
+      ],
+      "expected": "user_uuid, org_uuid, roles соответствуют identity/membership; дополнительные pwd_ver/exp/etc допустимы; токены реально принимаются сервером.",
+      "recovery": "Не выводить полный token.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3501.md"
+    },
+    {
+      "id": "SO-3501-006",
+      "ticket": "SO-3501",
+      "title": "Downgrade role с живым старым access",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Disposable admin A и независимый AdminA; B checker",
+      "steps": [
+        "Сохранить A access",
+        "AdminA меняет роль target на maker",
+        "тем же старым access выполнить валидный admin invite",
+        "затем обычное maker действие."
+      ],
+      "expected": "Admin действие отказано актуальными правами; maker действие работает; B роли прежние; refresh A выдаёт maker.",
+      "recovery": "Вернуть исходные роли; старый admin token не был заменён helper-ом.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3501.md"
+    },
+    {
+      "id": "SO-3501-007",
+      "ticket": "SO-3501",
+      "title": "Disable A отзывает A, оставляет B",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Scope с отдельными A/B token pairs",
+      "steps": [
+        "Disable A",
+        "A /me/business и refresh",
+        "B /me/business/refresh",
+        "затем enable A и восстановить active законным путём."
+      ],
+      "expected": "A access/refresh отвергнуты, B успешен. Refresh A после disabled-refusal остаётся spent даже после восстановления согласно C; новый login A возможен.",
+      "recovery": "Новый login вместо повторного spent refresh.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3501.md"
+    },
+    {
+      "id": "SO-3501-008",
+      "ticket": "SO-3501",
+      "title": "Refresh сохраняет org исходного токена",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "A refresh сохранён; затем switch B",
+      "steps": [
+        "Refresh старого A",
+        "сравнить org_uuid/roles с A",
+        "/me A и B."
+      ],
+      "expected": "A refresh не следует global last_selected=B; новая пара A, сессия B остаётся B.",
+      "recovery": "Обновить только соответствующую пару клиента.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3501.md"
+    },
+    {
+      "id": "SO-3501-009",
+      "ticket": "SO-3501",
+      "title": "Ротация refresh, повтор и неправильный тип токена",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "J/R",
+      "preconditions": "Active A",
+      "steps": [
+        "Refresh один раз",
+        "повторить старый refresh",
+        "отправить access в refresh endpoint и refresh как bearer business."
+      ],
+      "expected": "Ротация выдаёт новую пару; spent и неверный тип не дают доступа; результат первого refresh работоспособен.",
+      "recovery": "Не включать auto-refresh в negative client.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3501.md"
+    },
+    {
+      "id": "SO-3501-010",
+      "ticket": "SO-3501",
+      "title": "Audit actors после switch",
+      "method": "API+UI",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Тестовый maker в A/B, по batch на org",
+      "steps": [
+        "Создать/изменить A",
+        "switch B, создать/изменить B",
+        "читать audit обоих владельцами."
+      ],
+      "expected": "Actor UUID одна identity, имена разрешаются; события и объекты разделены по org.",
+      "recovery": "Сохранить audit IDs.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3501.md"
+    },
+    {
+      "id": "SO-3502-001",
+      "ticket": "SO-3502",
+      "title": "Три организации и только одна current",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Alice F1",
+      "steps": [
+        "GET /settings/me A",
+        "switch B",
+        "/me B",
+        "switch C",
+        "/me C."
+      ],
+      "expected": "Массив active без дубликатов, UUID/name/roles/status верны; ровно один is_current, user.organisation_uuid согласован.",
+      "recovery": "Сохранить C.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3502.md"
+    },
+    {
+      "id": "SO-3502-002",
+      "ticket": "SO-3502",
+      "title": "Список active/pending/disabled",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J (уточнено SO-3726)",
+      "preconditions": "A active, B live pending, C disabled",
+      "steps": [
+        "GET /me",
+        "сравнить три membership через Hermes."
+      ],
+      "expected": "organisations=[A], invitations содержит B с name/inviter/expiry; C отсутствует; нет invite_token/roles в invitations.",
+      "recovery": "Fixtures не активировать лишним login.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3502.md"
+    },
+    {
+      "id": "SO-3502-003",
+      "ticket": "SO-3502",
+      "title": "Switch в pending, disabled и отсутствующий membership",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Scope A active, B по отдельным состояниям, C absent",
+      "steps": [
+        "Сохранить пару A",
+        "попытка switch B pending, B disabled, C absent",
+        "/me A после каждой."
+      ],
+      "expected": "not_allowed для валидного target без active доступа; токены A/last_selected не меняются; отсутствует побочная активация.",
+      "recovery": "После accept/enable+activate B повторить switch и получить успех.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3502.md"
+    },
+    {
+      "id": "SO-3502-004",
+      "ticket": "SO-3502",
+      "title": "Валидация и авторизация switch",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "J/R",
+      "preconditions": "Настоящий active A; negative raw client",
+      "steps": [
+        "Пустой body, пустой/слишком длинный target, несуществующий UUID",
+        "валидное тело без bearer."
+      ],
+      "expected": "Точный error по handler; нет token pair; auth-negative не маскировать невалидным телом.",
+      "recovery": "Валидный switch контроль.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3502.md"
+    },
+    {
+      "id": "SO-3502-005",
+      "ticket": "SO-3502",
+      "title": "Same-org switch",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "R/C",
+      "preconditions": "Alice A",
+      "steps": [
+        "Switch A из A",
+        "/me",
+        "использовать старый и новый клиенты."
+      ],
+      "expected": "Контекст остаётся A, memberships не дублируются; выданные токены валидны; policy старых соответствует Q05.",
+      "recovery": "Не требовать отсутствия HTTP запроса UI здесь.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3502.md"
+    },
+    {
+      "id": "SO-3502-006",
+      "ticket": "SO-3502",
+      "title": "Независимые API-сессии A/B после switch",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "C/Q05",
+      "preconditions": "A pair сохранена до switch B",
+      "steps": [
+        "A access читает A-object",
+        "B access B-object",
+        "оба refresh по очереди."
+      ],
+      "expected": "Обе живы, каждая привязана к своей org; last_selected не переносит A token в B.",
+      "recovery": "Не заменять общую переменную tokens для обоих клиентов.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3502.md"
+    },
+    {
+      "id": "SO-3502-007",
+      "ticket": "SO-3502",
+      "title": "Accept B не является switch",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Boris A current, B pending",
+      "steps": [
+        "Accept B по org UUID",
+        "/me текущей пары",
+        "отдельный новый login до switch",
+        "затем switch B и новый login."
+      ],
+      "expected": "После accept A остаётся current и remembered; B active is_current=false в accept result; после switch новый login в B.",
+      "recovery": "Сохранить завершённую fixture.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3502.md"
+    },
+    {
+      "id": "SO-3502-008",
+      "ticket": "SO-3502",
+      "title": "Чужой body org не меняет scope бизнес-запроса",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "Scope A/B same roles",
+      "steps": [
+        "В валидный read/write A-запрос добавить organisation_uuid=B, используя соответствующие UUID A/B в отдельных вариантах."
+      ],
+      "expected": "Нельзя переопределить org JWT телом; B-объект недоступен A; readback доказывает отсутствие B mutation.",
+      "recovery": "Соблюсти valid same-org control.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3502.md"
+    },
+    {
+      "id": "SO-3503-001",
+      "ticket": "SO-3503",
+      "title": "Новый email: invite → первый пароль → login",
+      "method": "API+mail+UI",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Clara F3, доступ к mail content",
+      "steps": [
+        "Invite C",
+        "письмо /activate",
+        "set-password",
+        "readback C",
+        "login."
+      ],
+      "expected": "Новая identity+pending; письмо на точный адрес с C; после пароля active/accepted/verified; потраченная ссылка не действует; login успешен.",
+      "recovery": "Новый email на rerun.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3503.md"
+    },
+    {
+      "id": "SO-3503-002",
+      "ticket": "SO-3503",
+      "title": "Существующий email: игнорирование чужих PII",
+      "method": "API+mail",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Boris в A; baseline PII/старый пароль",
+      "steps": [
+        "Invite B с другим first_name/phone",
+        "сравнить user_uuid и собственный /me",
+        "прочитать письмо."
+      ],
+      "expected": "Тот же identity, B pending; PII/пароль не изменились; ответ invite не раскрывает name/phone/last_login; письмо использует исходное имя и /accept-invitation с B.",
+      "recovery": "После теста accept отдельно.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3503.md"
+    },
+    {
+      "id": "SO-3503-003",
+      "ticket": "SO-3503",
+      "title": "Авторизованный accept владельцем из A",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "F2 Boris B token",
+      "steps": [
+        "POST accept invite_token под Boris-A",
+        "/me и AdminB get-by-uuid",
+        "switch B."
+      ],
+      "expected": "B active accepted, токен spent, identity та же; A сессия сохранена, credentials не менялись; audit actor=Boris, org=B.",
+      "recovery": "Не ожидать token pair из accept.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3503.md"
+    },
+    {
+      "id": "SO-3503-004",
+      "ticket": "SO-3503",
+      "title": "Чужой invite_token и неизвестный токен",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Boris pending B; Outsider C",
+      "steps": [
+        "Outsider принимает Boris token",
+        "отдельный случай unknown token",
+        "readback B",
+        "затем Boris принимает исходный token."
+      ],
+      "expected": "Оба негативных ответа not_found generic; нет PII/org enumeration; отказ чужому не сжигает token; владелец успешен.",
+      "recovery": "После успеха не переиспользовать fixture.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3503.md"
+    },
+    {
+      "id": "SO-3503-005",
+      "ticket": "SO-3503",
+      "title": "XOR body и границы invite_token",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "Boris auth, B pending",
+      "steps": [
+        "Пустой body",
+        "оба поля",
+        "токен >100",
+        "org >100",
+        "отдельно правильный org UUID."
+      ],
+      "expected": "invalid_value для XOR, field validation на длину; корректный вариант проходит без изменения identity.",
+      "recovery": "Каждый негатив до успешного accept.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3503.md"
+    },
+    {
+      "id": "SO-3503-006",
+      "ticket": "SO-3503",
+      "title": "Дубли active/pending/disabled при invite",
+      "method": "API+UI",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "Три отдельных member fixtures B",
+      "steps": [
+        "Повтор invite: active",
+        "pending",
+        "disabled",
+        "readback, письмо count",
+        "применить рекомендуемый resend либо enable по состоянию."
+      ],
+      "expected": "active=user_already_exists; pending/disabled=invalid_value с разными указаниями; без перезаписи roles/PII и дублей; remediation ведёт к reachable доступу.",
+      "recovery": "После enable нужен pending flow, не просто PASS enable.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3503.md"
+    },
+    {
+      "id": "SO-3503-007",
+      "ticket": "SO-3503",
+      "title": "Resend вращает только приглашение B",
+      "method": "API+mail",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "Boris pending B и C, сохранить обе ссылки",
+      "steps": [
+        "Resend B",
+        "старый B accept",
+        "актуальный B accept",
+        "C accept отдельным клиентом/по org."
+      ],
+      "expected": "Старый B невалиден; новая B работает; C не сожжён и не активирован раньше времени; branch письма соответствует наличию пароля.",
+      "recovery": "Checkpoint на каждую отправку.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3503.md"
+    },
+    {
+      "id": "SO-3503-008",
+      "ticket": "SO-3503",
+      "title": "Bootstrap не сбрасывает существующий пароль",
+      "method": "API+UI",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Existing password, live B token",
+      "steps": [
+        "set-password-by-invite-token B с другим валидным паролем",
+        "затем login старым, проверка /activate UI."
+      ],
+      "expected": "not_allowed/password_already_set; новый пароль не применён, B pending; UI предлагает sign in/accept, исходный пароль работает.",
+      "recovery": "Один wrong-password контроль, без lockout.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3503.md"
+    },
+    {
+      "id": "SO-3503-009",
+      "ticket": "SO-3503",
+      "title": "Старая/disabled invitation и recovery",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "Отдельно expired F7 и disabled с живым токеном",
+      "steps": [
+        "Accept обоими путями token/org",
+        "проверить membership",
+        "Admin enable/resend",
+        "принять новый invite."
+      ],
+      "expected": "Недопустимое приглашение не active; route-specific errors точные; новый live путь успешен; старый не оживает.",
+      "recovery": "Expired без fixture BLOCKED.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3503.md"
+    },
+    {
+      "id": "SO-3503-010",
+      "ticket": "SO-3503",
+      "title": "Повтор и два одновременных accept",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Отдельные pending B для token и org способов",
+      "steps": [
+        "Два одновременных accept по одному token",
+        "повтор после",
+        "на другой fixture два accept по organisation_uuid."
+      ],
+      "expected": "Token: единственная активация, остальные spent not_found допустимы; org: idempotent успех, одна активация/audit; никакого resurrection disabled.",
+      "recovery": "Readback B после всех ответов.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3503.md"
+    },
+    {
+      "id": "SO-3503-011",
+      "ticket": "SO-3503",
+      "title": "Login не принимает live pending",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "A active, B pending live; отдельно только B pending",
+      "steps": [
+        "Новый login обоих пользователей",
+        "проверить B accepted/status",
+        "/me."
+      ],
+      "expected": "A выбирается перед B; только-B остаётся ограниченной pending-сессией; нет implicit acceptance или last_selected B.",
+      "recovery": "Explicit accept затем положительный доступ.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3503.md"
+    },
+    {
+      "id": "SO-3503-012",
+      "ticket": "SO-3503",
+      "title": "Disable против accept / resend против accept",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "R/C",
+      "preconditions": "Собственные fixtures, два отдельных admin/user клиента",
+      "steps": [
+        "По одному контролируемому race для disable+accept и resend+accept",
+        "затем читать статус и пробовать access",
+        "записать порядок завершения."
+      ],
+      "expected": "Финальное disabled не воскресает от позднего accept; принятая membership не демотируется resend; нет двух действующих приглашений/двойного audit. Race без подтверждённого overlap — INCONCLUSIVE.",
+      "recovery": "Не утверждать покрытие всех interleavings.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3503.md"
+    },
+    {
+      "id": "SO-3504-001",
+      "ticket": "SO-3504",
+      "title": "Traceability каждого требования в тест и результат",
+      "method": "Статическая проверка",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Полный каталог этого плана и реализованные spec",
+      "steps": [
+        "Сопоставить каждый ID с test title/file",
+        "развернуть параметры",
+        "проверить status/result и блокировки."
+      ],
+      "expected": "Нет потерянных J-case; дубликаты покрывают одну проверку явно, не увеличивают pass count; no-active expected учитывает SO-3601.",
+      "recovery": "Недостающее не считать covered.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3504.md"
+    },
+    {
+      "id": "SO-3504-002",
+      "ticket": "SO-3504",
+      "title": "Независимость тестов и повторяемость",
+      "method": "API+UI",
+      "priority": "P1",
+      "provenance": "R",
+      "preconditions": "Реализованная narrow suite, fresh runId",
+      "steps": [
+        "Прогнать тематический набор, затем новый runId",
+        "порядок независимых specs изменить",
+        "проверить manifests."
+      ],
+      "expected": "Нет зависимости от принятого токена/чужого shared page; каждый test достигает declared precondition.",
+      "recovery": "Повтор нужен для инфраструктуры suite, не бесконечный rerun.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3504.md"
+    },
+    {
+      "id": "SO-3504-003",
+      "ticket": "SO-3504",
+      "title": "Негативный scope с положительным контролем",
+      "method": "Статическая проверка+API",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "Все cross-org test IDs",
+      "steps": [
+        "Проверить valid payload, B fixture состояние, raw A token, before/after, positive B control каждого case."
+      ],
+      "expected": "Нет ложного PASS от 400 missing field/429/expired bearer; реальные side-effect assertions.",
+      "recovery": "Исправить тест, продуктовые findings сохранить.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3504.md"
+    },
+    {
+      "id": "SO-3504-004",
+      "ticket": "SO-3504",
+      "title": "Аудит существующих Go/FE tests и CI",
+      "method": "Статическая проверка+CI evidence",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Доступные файлы tests и CI artifact на том же commit",
+      "steps": [
+        "Сопоставить тесты auth/switch/invite/presenter/notifications с J",
+        "записать последний доказанный CI hash/result либо отсутствие."
+      ],
+      "expected": "Наличие теста отдельно от его выполнения; старый CI и DB fixture не засчитываются Stage PASS.",
+      "recovery": "Go не запускать в QA workspace.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3504.md"
+    },
+    {
+      "id": "SO-3504-005",
+      "ticket": "SO-3504",
+      "title": "Полный пользовательский journey A→B→C",
+      "method": "API+UI+mail",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Отдельный пользователь с A active, B/C pending",
+      "steps": [
+        "Login A, accept B по письму, Stay, switch B, accept C из списка, switch C, relogin",
+        "проверить distinct objects."
+      ],
+      "expected": "Identity одна; credentials сохранены; контекст/роли/приглашения на каждом шаге верны, C запомнена.",
+      "recovery": "Финальный manifest + UI evidence.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3504.md"
+    },
+    {
+      "id": "SO-3504-006",
+      "ticket": "SO-3504",
+      "title": "Регресс одного org и legacy audit",
+      "method": "API+UI",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Untouched single active, known history",
+      "steps": [
+        "Login/refresh, dashboard, batches, beneficiaries, invoices, Team по роли, profile, audit."
+      ],
+      "expected": "Switcher отсутствует без invitations; обычные действия и имена audit работают.",
+      "recovery": "Никаких чужих данных в fixtures.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3504.md"
+    },
+    {
+      "id": "SO-3505-001",
+      "ticket": "SO-3505",
+      "title": "Три строки одного человека",
+      "method": "Hermes UI+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Alice с разными A/B/C roles/status",
+      "steps": [
+        "Найти по email, открыть каждую строку и сверить с manifest/API."
+      ],
+      "expected": "Три membership строки с одним user_uuid; название org, roles/status правильные; edit открывает выбранную org.",
+      "recovery": "Скрины grid и трёх карточек.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3505.md"
+    },
+    {
+      "id": "SO-3505-002",
+      "ticket": "SO-3505",
+      "title": "Фильтры org/status/roles и пагинация",
+      "method": "Hermes UI",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Несколько fixture users, включая пересекающиеся роли",
+      "steps": [
+        "Применить каждый доступный фильтр, сочетания org+status, сброс",
+        "сменить страницу",
+        "проверить UUID полного результата."
+      ],
+      "expected": "Условия выполняются для одной membership строки, нет join-дублей/переноса фильтра чужой org; total отражает memberships.",
+      "recovery": "Не менять рабочие строки вне runId.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3505.md"
+    },
+    {
+      "id": "SO-3505-003",
+      "ticket": "SO-3505",
+      "title": "CSV export membership данных",
+      "method": "Hermes UI+файл",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Filtered список Alice",
+      "steps": [
+        "Экспортировать CSV, разобрать колонки org/roles/status/email",
+        "сопоставить видимым фильтрам и documented export scope."
+      ],
+      "expected": "Корректные значения membership, нет legacy roles/status; если export игнорирует фильтры — фиксировать контракт/расхождение отдельно.",
+      "recovery": "CSV только redacted fixture data.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3505.md"
+    },
+    {
+      "id": "SO-3505-004",
+      "ticket": "SO-3505",
+      "title": "Edit A не меняет B/C",
+      "method": "Hermes UI+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Alice A/B accepted baseline",
+      "steps": [
+        "На edit A изменить roles/status",
+        "Save",
+        "открыть снова A/B/C."
+      ],
+      "expected": "Изменилась только A membership; user UUID/PII неизменны; audit org A.",
+      "recovery": "Вернуть baseline A через Hermes.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3505.md"
+    },
+    {
+      "id": "SO-3505-005",
+      "ticket": "SO-3505",
+      "title": "Открытие edit без org и с несуществующим membership",
+      "method": "Hermes UI",
+      "priority": "P1",
+      "provenance": "C/R",
+      "preconditions": "Один user с одной org, другой с тремя",
+      "steps": [
+        "Открыть observed edit URL без organisation_uuid и затем с чужой C для пользователя A/B."
+      ],
+      "expected": "Single определяется однозначно; multiple предлагает выбор; отсутствующий target не создаёт membership и не пишет случайную A.",
+      "recovery": "Новый link проверяется только SO-3893.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3505.md"
+    },
+    {
+      "id": "SO-3505-006",
+      "ticket": "SO-3505",
+      "title": "Create известного email",
+      "method": "Hermes UI+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Identity A, B absent",
+      "steps": [
+        "Create New User в B, тот же email и отличные PII/password",
+        "после Save проверить identity и обе org."
+      ],
+      "expected": "Новая membership, не новый identity; notice объясняет игнорирование PII/password; старый пароль работает.",
+      "recovery": "Сохранить B.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3505.md"
+    },
+    {
+      "id": "SO-3505-007",
+      "ticket": "SO-3505",
+      "title": "Identity edit gate в Hermes",
+      "method": "Hermes UI+API",
+      "priority": "P0",
+      "provenance": "J/Q03",
+      "preconditions": "Frank pending B, известные реальные PII, не unclaimed",
+      "steps": [
+        "Попытка поменять PII B",
+        "отдельно roles/status при неизменных PII",
+        "перечитать A/B."
+      ],
+      "expected": "PII change отказан, roles/status проходят по контракту; регистр имени не вызывает ложное изменение при role-only Save.",
+      "recovery": "После acceptance B допустим edit, вернуть baseline.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3505.md"
+    },
+    {
+      "id": "SO-3505-008",
+      "ticket": "SO-3505",
+      "title": "Permissions и отсутствие N+1",
+      "method": "Hermes UI+логи",
+      "priority": "P1",
+      "provenance": "J/R",
+      "preconditions": "Read/edit admin и user без permissions; read-only telemetry если доступна",
+      "steps": [
+        "Проверить menu/direct URL/mutation без прав",
+        "открыть grid на двух размерах страницы и посмотреть запросы/latency."
+      ],
+      "expected": "Неавторизованный доступ закрыт; N+1 доказывать числом запросов в telemetry, не одной быстрой загрузкой.",
+      "recovery": "Без telemetry performance часть INCONCLUSIVE.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3505.md"
+    },
+    {
+      "id": "SO-3506-001",
+      "ticket": "SO-3506",
+      "title": "Меню и доступ к grid",
+      "method": "Hermes UI",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Hermes с разрешением, несколько fixtures",
+      "steps": [
+        "Открыть menu membership grid, прямой URL из observed navigation."
+      ],
+      "expected": "Новый экран доступен, не редирект на старый users; читается без mutation.",
+      "recovery": "Записать URL и locator.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3506.md"
+    },
+    {
+      "id": "SO-3506-002",
+      "ticket": "SO-3506",
+      "title": "Все колонки по membership",
+      "method": "Hermes UI+API",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Alice A/B/C, Boris pending с inviter, disabled со reason",
+      "steps": [
+        "Сверить email/name, org UUID/name, roles,status,invited_by,changed_status_at/by,created_at."
+      ],
+      "expected": "Правильные пары, null-поля безопасно отображаются; не берутся legacy status/roles.",
+      "recovery": "PII здесь privileged Hermes, не переносить org-user masking автоматически.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3506.md"
+    },
+    {
+      "id": "SO-3506-003",
+      "ticket": "SO-3506",
+      "title": "Фильтр точного пользователя",
+      "method": "Hermes UI",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Два похожих email разных identities",
+      "steps": [
+        "Поиск одного email",
+        "сравнить UUID/все его memberships."
+      ],
+      "expected": "Возвращены нужные связи; имена/email не путают человека; нет чужих строк на других страницах.",
+      "recovery": "Сбросить фильтр.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3506.md"
+    },
+    {
+      "id": "SO-3506-004",
+      "ticket": "SO-3506",
+      "title": "Org и status фильтры в комбинации",
+      "method": "Hermes UI",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "В A/B есть active,pending,disabled fixtures",
+      "steps": [
+        "Перебрать org A/B/C × status",
+        "затем пустую комбинацию и reset."
+      ],
+      "expected": "Ровно подходящие membership, корректные empty/total; фильтры не применяются к identity.",
+      "recovery": "Сохранить evidence.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3506.md"
+    },
+    {
+      "id": "SO-3506-005",
+      "ticket": "SO-3506",
+      "title": "Grid остаётся read-only",
+      "method": "Hermes UI+network",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Hermes operator",
+      "steps": [
+        "Проверить command bar, row actions, bulk actions",
+        "поиск/сортировка/пагинация."
+      ],
+      "expected": "Нет create/update/disable/delete действий membership на этом grid; просмотр не отправляет mutation.",
+      "recovery": "Не придумывать endpoint delete.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3506.md"
+    },
+    {
+      "id": "SO-3506-006",
+      "ticket": "SO-3506",
+      "title": "Freshness после внешней правки",
+      "method": "Hermes UI+API",
+      "priority": "P1",
+      "provenance": "J/R",
+      "preconditions": "Открыт grid; AdminB меняет только тестовую B роль",
+      "steps": [
+        "Reload/filter повторно, открыть A/B строки."
+      ],
+      "expected": "Новая роль B видна, A прежняя; нет stale identity role.",
+      "recovery": "Вернуть роль.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3506.md"
+    },
+    {
+      "id": "SO-3506-007",
+      "ticket": "SO-3506",
+      "title": "Permission и загрузка большого списка",
+      "method": "Hermes UI+логи",
+      "priority": "P1",
+      "provenance": "J/R",
+      "preconditions": "No-permission Hermes и разрешённый оператор",
+      "steps": [
+        "Прямой URL без прав",
+        "разрешённый поиск/несколько страниц",
+        "telemetry eager loads."
+      ],
+      "expected": "Отказ без прав; нет N+1 при доступной telemetry; неизвестная latency не превращается в произвольный performance fail.",
+      "recovery": "Без metrics отдельный BLOCKED/inconclusive.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3506.md"
+    },
+    {
+      "id": "SO-3507-001",
+      "ticket": "SO-3507",
+      "title": "Switcher A/B/C и новая роль",
+      "method": "UI+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Alice, distinct data в A/B/C",
+      "steps": [
+        "Открыть header, выбрать B и C",
+        "сохранить network switch + /me и screenshots действий."
+      ],
+      "expected": "Названия/selected верны; новая token org и доступные роли; без повторного password/OTP; UI current согласован с backend.",
+      "recovery": "Закончить в C.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3507.md"
+    },
+    {
+      "id": "SO-3507-002",
+      "ticket": "SO-3507",
+      "title": "Single-org hidden, single+invite доступен",
+      "method": "UI",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "Untouched A без pending; Boris A + B pending",
+      "steps": [
+        "Открыть header обоих пользователей."
+      ],
+      "expected": "У Untouched switcher отсутствует; у Boris доступен invitation entry, даже если active только A.",
+      "recovery": "Не считать скрытие invite выполнением single-org требования.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3507.md"
+    },
+    {
+      "id": "SO-3507-003",
+      "ticket": "SO-3507",
+      "title": "Контекст всех разделов очищается",
+      "method": "UI+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Alice, узнаваемые batch/beneficiary/invoice A/B; доступ по ролям",
+      "steps": [
+        "Параметризовать dashboard,batches,beneficiaries,invoices,Team,реквизиты,доступные integrations/features",
+        "наполнить A cache, switch B, открыть раздел."
+      ],
+      "expected": "A UUID/имена/суммы не остаются; ответы под B; filters/page/selection/modal из A не применяются к B объектам; forbidden раздел скрыт/закрыт.",
+      "recovery": "Не требовать бизнес-раздела у роли без прав.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3507.md"
+    },
+    {
+      "id": "SO-3507-004",
+      "ticket": "SO-3507",
+      "title": "Две вкладки одного browser context",
+      "method": "UI+network",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Две pages same context A, на разных разделах",
+      "steps": [
+        "Page1 switch B",
+        "page2 наблюдать без reload",
+        "действие page2 после switch."
+      ],
+      "expected": "Обе переехали B, старые данные очищены, logout не было; mutation page2 использует B.",
+      "recovery": "Не использовать два contexts для этого теста.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3507.md"
+    },
+    {
+      "id": "SO-3507-005",
+      "ticket": "SO-3507",
+      "title": "Два независимых context могут остаться A/B",
+      "method": "UI+API",
+      "priority": "P1",
+      "provenance": "C/Q05",
+      "preconditions": "Две независимые browser contexts, два login одного user",
+      "steps": [
+        "Context1 switch B",
+        "context2 выполнить A read и refresh."
+      ],
+      "expected": "Context2 сохраняет A в соответствии с backend policy; контексты не делят localStorage; last_selected последнего switch влияет лишь будущему login.",
+      "recovery": "Отдельно от same-browser tabs.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3507.md"
+    },
+    {
+      "id": "SO-3507-006",
+      "ticket": "SO-3507",
+      "title": "Reload/relogin запоминает B",
+      "method": "UI",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Alice B после switch",
+      "steps": [
+        "Reload",
+        "закрыть context",
+        "новый login",
+        "/me и header."
+      ],
+      "expected": "B восстановлена backend last_selected; отсутствие localStorage в новом context не приводит A.",
+      "recovery": "Не переносить storageState в fresh-login проверку.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3507.md"
+    },
+    {
+      "id": "SO-3507-007",
+      "ticket": "SO-3507",
+      "title": "Чужой deep link после switch",
+      "method": "UI+API",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "Известный batch A, пользователь A/B",
+      "steps": [
+        "Скопировать observed URL A",
+        "switch B",
+        "открыть A URL",
+        "затем открыть корректный B."
+      ],
+      "expected": "A данные не показаны и не мутируются; понятный empty/forbidden/not-found; B работает.",
+      "recovery": "Не классифицировать любой UI error как pass без network/readback.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3507.md"
+    },
+    {
+      "id": "SO-3507-008",
+      "ticket": "SO-3507",
+      "title": "Failed switch и восстановление",
+      "method": "UI+API",
+      "priority": "P1",
+      "provenance": "R",
+      "preconditions": "A current, target B стал disabled после загрузки списка",
+      "steps": [
+        "Нажать stale B",
+        "проверить UI/token A",
+        "админ восстановит B",
+        "refresh options и повтор."
+      ],
+      "expected": "Ошибка понятна, A usable, нет частичного B UI с A token; повтор успешно переключает.",
+      "recovery": "Network-failure вариант через route.abort пометить UI fault-injection, не live backend evidence.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3507.md"
+    },
+    {
+      "id": "SO-3507-009",
+      "ticket": "SO-3507",
+      "title": "Поздний A response после switch B",
+      "method": "UI+network fault injection",
+      "priority": "P0",
+      "provenance": "R",
+      "preconditions": "A/B valid; возможность задержать собственный GET через Playwright route",
+      "steps": [
+        "Задержать ответ A-list, switch B и получить B-list, выпустить старый A response."
+      ],
+      "expected": "Финальный UI B, нет возврата A items/cache; никакого A write. Fault injection отметка обязательна.",
+      "recovery": "Снять routing после case; не подделывать B response.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3507.md"
+    },
+    {
+      "id": "SO-3507-010",
+      "ticket": "SO-3507",
+      "title": "Refresh пересекается со switch",
+      "method": "UI+network fault injection",
+      "priority": "P0",
+      "provenance": "R/C",
+      "preconditions": "A session, delayed actual A refresh response",
+      "steps": [
+        "Запустить refresh A, switch B, выпустить поздний A response",
+        "/me/header/action."
+      ],
+      "expected": "Поздняя пара A не перетирает B; B role/context согласованы; no logout loop.",
+      "recovery": "Если реальный overlap не достигнут INCONCLUSIVE, не PASS по обычному switch.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3507.md"
+    },
+    {
+      "id": "SO-3507-011",
+      "ticket": "SO-3507",
+      "title": "Смена current org прав во время открытой формы",
+      "method": "UI+API",
+      "priority": "P0",
+      "provenance": "R/J",
+      "preconditions": "Открыта admin/maker форма A, B с меньшими правами",
+      "steps": [
+        "Switch B в соседней вкладке",
+        "попытаться продолжить старую форму/Back."
+      ],
+      "expected": "Форма A сброшена/заблокирована, запрос не меняет A из B; разрешения пересчитаны.",
+      "recovery": "Readback A важнее отсутствия кнопки.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3507.md"
+    },
+    {
+      "id": "SO-3507-012",
+      "ticket": "SO-3507",
+      "title": "Login redirect и single-org smoke",
+      "method": "UI",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Untouched, deep link валидного собственного batch",
+      "steps": [
+        "Обычный login",
+        "отдельно direct internal URL разлогиненным→OTP",
+        "проверить profile/errors/forms."
+      ],
+      "expected": "Обычный login dashboard; deep link возвращает к цели, не теряет org scope; switcher не появляется.",
+      "recovery": "Никакого внешнего redirect.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3507.md"
+    },
+    {
+      "id": "SO-3508-001",
+      "ticket": "SO-3508",
+      "title": "Create новой identity",
+      "method": "Hermes API+UI",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Новый email, valid organisation/roles/status/password/admin_email",
+      "steps": [
+        "POST create",
+        "читать Hermes и org-user",
+        "login если active/pending tokenless."
+      ],
+      "expected": "result.uuid новая, identity_existed=false, одна membership с заданными roles/status; пароль работает.",
+      "recovery": "Оставить fixture; pending login выделить отдельно.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3508.md"
+    },
+    {
+      "id": "SO-3508-002",
+      "ticket": "SO-3508",
+      "title": "Create существующей identity в B",
+      "method": "Hermes API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "F1 A; B absent",
+      "steps": [
+        "POST create B тем же email с отличными именем/phone/password",
+        "читать A/B, login старым."
+      ],
+      "expected": "result.uuid тот же, identity_existed=true; PII/password/verified прежние; B roles/status из запроса.",
+      "recovery": "Не проверять новый пароль многократно.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3508.md"
+    },
+    {
+      "id": "SO-3508-003",
+      "ticket": "SO-3508",
+      "title": "Duplicate active/pending/disabled",
+      "method": "Hermes API",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "Отдельная fixture на статус в B",
+      "steps": [
+        "Create существующую пару повторно",
+        "сравнить baseline и rows."
+      ],
+      "expected": "Доменные conflicts по status как org invite; никакой перезаписи или DB-error; count пары=1.",
+      "recovery": "Remediation update существующего membership.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3508.md"
+    },
+    {
+      "id": "SO-3508-004",
+      "ticket": "SO-3508",
+      "title": "Update маршрутизирует identity и membership",
+      "method": "Hermes API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Accepted A/B; baseline",
+      "steps": [
+        "Отправить полный Hermes update uuid+organisation_uuid=B, имя изменено, B roles/status изменены",
+        "читать A/B."
+      ],
+      "expected": "Имя глобально, роли/status только B; audit admin_email и B; identity UUID не изменён.",
+      "recovery": "Полный baseline restore.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3508.md"
+    },
+    {
+      "id": "SO-3508-005",
+      "ticket": "SO-3508",
+      "title": "Update отсутствующей пары не выдаёт доступ",
+      "method": "Hermes API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "A/B существуют, C нет",
+      "steps": [
+        "Update uuid пользователя с organisation_uuid=C и иначе валидным payload",
+        "читать memberships",
+        "потом create C."
+      ],
+      "expected": "Update not_found/точный доменный отказ без writes; create отдельной операцией успешен.",
+      "recovery": "C create не включать в отрицательный readback.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3508.md"
+    },
+    {
+      "id": "SO-3508-006",
+      "ticket": "SO-3508",
+      "title": "Неизвестная organisation и некорректные поля",
+      "method": "Hermes API",
+      "priority": "P1",
+      "provenance": "J/R",
+      "preconditions": "Valid create/update template",
+      "steps": [
+        "По одному invalid org/status/role/email, empty required поле",
+        "после каждого прочитать existing baseline."
+      ],
+      "expected": "Field/domain отказ, никаких partial identity/membership writes; валидное исправление проходит.",
+      "recovery": "Точные коды зафиксировать из handler, не broad not-ok.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3508.md"
+    },
+    {
+      "id": "SO-3508-007",
+      "ticket": "SO-3508",
+      "title": "Set email verified глобально",
+      "method": "Hermes API+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Accepted A/B, тестовый user не логинится в середине",
+      "steps": [
+        "set-email-verified false через A",
+        "прочитать через обе org и Hermes",
+        "true",
+        "повтор true."
+      ],
+      "expected": "Verified общий, роли/status не изменены; audit старое/новое; повтор идемпотентен без ненужного изменения.",
+      "recovery": "Вернуть baseline verified.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3508.md"
+    },
+    {
+      "id": "SO-3508-008",
+      "ticket": "SO-3508",
+      "title": "Service auth и privilege boundary",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "Valid body create/update/verify; raw clients",
+      "steps": [
+        "Каждый endpoint без Api-Key, с неправильным Api-User, с payout bearer вместо service credential."
+      ],
+      "expected": "Ни один вариант не создаёт/редактирует/верифицирует; авторизованный Hermes positive control проходит.",
+      "recovery": "Секреты не в evidence.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3508.md"
+    },
+    {
+      "id": "SO-3508-009",
+      "ticket": "SO-3508",
+      "title": "Typo exception только unclaimed single membership",
+      "method": "Hermes API",
+      "priority": "P0",
+      "provenance": "C/Q03",
+      "preconditions": "Новая F3 одна pending без password/accept; клоны с 2 memberships и с password",
+      "steps": [
+        "Изменить PII первой через Hermes",
+        "попытаться то же у каждого отрицательного клона."
+      ],
+      "expected": "Single unclaimed разрешён и отдельный log с admin_email; два memberships/password/accepted блокируют exception; org API исключения не имеет.",
+      "recovery": "Фактическое поведение сверить с PO Q03.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3508.md"
+    },
+    {
+      "id": "SO-3508-010",
+      "ticket": "SO-3508",
+      "title": "Hermes direct password edit — отдельная административная операция",
+      "method": "Hermes API+API",
+      "priority": "P1",
+      "provenance": "C/R",
+      "preconditions": "Только disposable identity, accepted A/B",
+      "steps": [
+        "Полный update с новым password",
+        "проверить действующий контракт новых auth sessions и readback roles."
+      ],
+      "expected": "Глобальный пароль не локален B; не путать этот привилегированный endpoint с запретом invite reset. pwd_ver/session revocation требует сверки текущей реализации.",
+      "recovery": "Этот case последним для своей identity; baseline пароль восстановить штатно.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3508.md"
+    },
+    {
+      "id": "SO-3515-001",
+      "ticket": "SO-3515",
+      "title": "Пул использует status/roles org события",
+      "method": "API+OpenSearch",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "F9: checker в A disabled B, checker A/maker B, unverified checker",
+      "steps": [
+        "Submit отдельный A и B batch допустимым maker",
+        "дождаться event и mail-send records",
+        "сравнить recipient sets с независимой fixture matrix."
+      ],
+      "expected": "A/B pool различаются ровно по membership; disabled/pending/unverified исключены, другая org роль не включена; email берётся identity.",
+      "recovery": "Не логинить unverified; baseline role/status restore.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-002",
+      "ticket": "SO-3515",
+      "title": "Изменение роли/disable отражается на следующем событии",
+      "method": "API+OpenSearch",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Eligible checker A/B и два новых события A",
+      "steps": [
+        "Первое событие",
+        "disable A либо downgrade A роль",
+        "второе событие A и отдельное B",
+        "вернуть роль/active и третье A."
+      ],
+      "expected": "Получатель пропал только из A и вернулся после remediation; B независимо; нет stale global user cache.",
+      "recovery": "События/батчи разные, исключить retry дедуп.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-003",
+      "ticket": "SO-3515",
+      "title": "BeneficiaryApproved single и bulk",
+      "method": "API+UI+OpenSearch",
+      "priority": "P0",
+      "provenance": "J/Q01",
+      "preconditions": "Непустой checker pool, отдельный maker creator, approver; beneficiary с 3 pending destinations",
+      "steps": [
+        "Одно single approval",
+        "отдельно bulk approve 3",
+        "для третьего beneficiary три single",
+        "собрать exact event/recipient IDs."
+      ],
+      "expected": "По PO checker pool + отправивший/creator; approver не исключён. Bulk одно письмо на beneficiary/получателя; три отдельных approvals могут дать три события. Fallback-only при eligible pool — finding Q01.",
+      "recovery": "Не дедуплицировать сообщения только одинаковым body/subject.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-004",
+      "ticket": "SO-3515",
+      "title": "Fallback при пустом eligible пуле",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Тестовая org с подходящим ContactEmail; пустой eligible checker pool без shared config edits",
+      "steps": [
+        "Вызвать checker-routed событие",
+        "собрать send records",
+        "затем сделать checker eligible и повторить другим событием."
+      ],
+      "expected": "Пустой пул → ContactEmail именно org события; восстановленный пул → адреса участников, без лишнего fallback. Если нельзя получить пустой пул — BLOCKED.",
+      "recovery": "Не отключать чужих пользователей.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-005",
+      "ticket": "SO-3515",
+      "title": "Dedup overlap ролей и privacy recipient headers",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C/R",
+      "preconditions": "Одна identity admin+checker в A; L2/insufficient event",
+      "steps": [
+        "Вызвать событие",
+        "проверить уникальные recipients/message records и To/CC/BCC где доступны."
+      ],
+      "expected": "Нет дубля одному адресу из двух ролей; unrelated org адресов нет; recipients не раскрываются друг другу вне согласованного advanced BCC пути.",
+      "recovery": "Header visibility недоступна — эта assertion BLOCKED.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-006",
+      "ticket": "SO-3515",
+      "title": "Shared identity email update меняет routing в A/B",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/R",
+      "preconditions": "EmailEdit eligible в A/B accepted, QA old/new",
+      "steps": [
+        "Изменить email",
+        "повторно подтвердить new без лишнего события",
+        "события A/B."
+      ],
+      "expected": "После verified new оба routing используют new, old только email-change notice; memberships status/roles сохранены.",
+      "recovery": "Отдельная fixture.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-007",
+      "ticket": "SO-3515",
+      "title": "Закрытие approval thread actor vs system",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "Submitted thread с message-id, checker pool, creator отдельно",
+      "steps": [
+        "Пользователь-actor закрывает/возвращает по доступному workflow",
+        "отдельный system-closing fixture",
+        "сохранить In-Reply-To."
+      ],
+      "expected": "Closing: checker pool минус creator и user actor; system actor отсутствует → не исключать конкретного checker. Правильный parent message/thread org B.",
+      "recovery": "Недостижимый system workflow BLOCKED, не backend unit surrogate.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-008",
+      "ticket": "SO-3515",
+      "title": "Реальный inbox delivery отделён от routing",
+      "method": "Mail provider/inbox evidence",
+      "priority": "P2",
+      "provenance": "R",
+      "preconditions": "Если user предоставил реальный QA inbox/provider status",
+      "steps": [
+        "Одно событие с correlation, сопоставить provider accepted и delivered/inbox."
+      ],
+      "expected": "PASS delivery только по доставке; OpenSearch render/queue не доказывает inbox. Routing может быть PASS независимо.",
+      "recovery": "Если inbox не нужен согласовать вне scope, не утверждать доставку.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-009",
+      "ticket": "SO-3515",
+      "title": "Routing batch_submitted",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Submit draft с валидными lines",
+      "steps": [
+        "Записать checkpoint",
+        "Submit draft с валидными lines",
+        "дождаться подтверждённого event batch_submitted",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible checkers минус creator; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для batch_submitted code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-010",
+      "ticket": "SO-3515",
+      "title": "Routing beneficiary_created",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Create beneficiary новым maker",
+      "steps": [
+        "Записать checkpoint",
+        "Create beneficiary новым maker",
+        "дождаться подтверждённого event beneficiary_created",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible checkers минус creator; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для beneficiary_created code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-011",
+      "ticket": "SO-3515",
+      "title": "Routing batch_approved",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Approve submitted batch",
+      "steps": [
+        "Записать checkpoint",
+        "Approve submitted batch",
+        "дождаться подтверждённого event batch_approved",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible creator ∪ checkers минус creator, dedup; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для batch_approved code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-012",
+      "ticket": "SO-3515",
+      "title": "Routing batch_returned_for_edit",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Return submitted batch штатным checker",
+      "steps": [
+        "Записать checkpoint",
+        "Return submitted batch штатным checker",
+        "дождаться подтверждённого event batch_returned_for_edit",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: все eligible makers org; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для batch_returned_for_edit code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-013",
+      "ticket": "SO-3515",
+      "title": "Routing batch_insufficient_funds",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Штатное выполнение тестового batch до insufficient_balance",
+      "steps": [
+        "Записать checkpoint",
+        "Штатное выполнение тестового batch до insufficient_balance",
+        "дождаться подтверждённого event batch_insufficient_funds",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible checkers минус creator ∪ eligible admins; admin-creator не исключён; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для batch_insufficient_funds code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-014",
+      "ticket": "SO-3515",
+      "title": "Routing batch_approval_reminder",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Оставить submitted batch до SLA L1, measured config",
+      "steps": [
+        "Записать checkpoint",
+        "Оставить submitted batch до SLA L1, measured config",
+        "дождаться подтверждённого event batch_approval_reminder",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible checkers минус creator; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для batch_approval_reminder code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-015",
+      "ticket": "SO-3515",
+      "title": "Routing batch_approval_escalation",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Оставить до SLA L2 с chain prerequisite",
+      "steps": [
+        "Записать checkpoint",
+        "Оставить до SLA L2 с chain prerequisite",
+        "дождаться подтверждённого event batch_approval_escalation",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible checkers минус creator ∪ eligible admins; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для batch_approval_escalation code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-016",
+      "ticket": "SO-3515",
+      "title": "Routing batch_approval_overdue_maker",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Оставить до SLA L3",
+      "steps": [
+        "Записать checkpoint",
+        "Оставить до SLA L3",
+        "дождаться подтверждённого event batch_approval_overdue_maker",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible creator; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для batch_approval_overdue_maker code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-017",
+      "ticket": "SO-3515",
+      "title": "Routing batch_execution_started",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Approve тестовый batch и дождаться execution",
+      "steps": [
+        "Записать checkpoint",
+        "Approve тестовый batch и дождаться execution",
+        "дождаться подтверждённого event batch_execution_started",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible checkers минус creator; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для batch_execution_started code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-018",
+      "ticket": "SO-3515",
+      "title": "Routing batch_execution_completed",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Довести тестовый execution до success штатным provider flow",
+      "steps": [
+        "Записать checkpoint",
+        "Довести тестовый execution до success штатным provider flow",
+        "дождаться подтверждённого event batch_execution_completed",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible checkers минус creator; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для batch_execution_completed code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-019",
+      "ticket": "SO-3515",
+      "title": "Routing batch_partial_failure",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Штатный partial fixture с одной неуспешной линией",
+      "steps": [
+        "Записать checkpoint",
+        "Штатный partial fixture с одной неуспешной линией",
+        "дождаться подтверждённого event batch_partial_failure",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible checkers минус creator; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для batch_partial_failure code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-020",
+      "ticket": "SO-3515",
+      "title": "Routing batch_failed",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Штатный fail fixture",
+      "steps": [
+        "Записать checkpoint",
+        "Штатный fail fixture",
+        "дождаться подтверждённого event batch_failed",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible checkers минус creator; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для batch_failed code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-021",
+      "ticket": "SO-3515",
+      "title": "Routing line_marked_for_edit",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Mark одной submitted line",
+      "steps": [
+        "Записать checkpoint",
+        "Mark одной submitted line",
+        "дождаться подтверждённого event line_marked_for_edit",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible creator; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для line_marked_for_edit code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-022",
+      "ticket": "SO-3515",
+      "title": "Routing batch_lines_marked_for_edit",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Bulk mark нескольких submitted lines",
+      "steps": [
+        "Записать checkpoint",
+        "Bulk mark нескольких submitted lines",
+        "дождаться подтверждённого event batch_lines_marked_for_edit",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible creator; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для batch_lines_marked_for_edit code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-023",
+      "ticket": "SO-3515",
+      "title": "Routing line_execution_failed",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Штатный provider failure тестовой линии",
+      "steps": [
+        "Записать checkpoint",
+        "Штатный provider failure тестовой линии",
+        "дождаться подтверждённого event line_execution_failed",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible creator; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для line_execution_failed code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-024",
+      "ticket": "SO-3515",
+      "title": "Routing line_execution_reversed",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Штатный reverse тестовой линии доступным интерфейсом",
+      "steps": [
+        "Записать checkpoint",
+        "Штатный reverse тестовой линии доступным интерфейсом",
+        "дождаться подтверждённого event line_execution_reversed",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: eligible creator; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для line_execution_reversed code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3515-025",
+      "ticket": "SO-3515",
+      "title": "Routing daily_scheduled_batches_digest",
+      "method": "API+OpenSearch",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "F9 pool A/B/C, отдельный event fixture, Подготовить scheduled batches, дождаться tick: C non-prod на :30 каждого часа, prod 00:30 UTC; Stage config проверить",
+      "steps": [
+        "Записать checkpoint",
+        "Подготовить scheduled batches, дождаться tick: C non-prod на :30 каждого часа, prod 00:30 UTC",
+        "Stage config проверить",
+        "дождаться подтверждённого event daily_scheduled_batches_digest",
+        "собрать все связанные mail records с пагинацией, org/entity/trace",
+        "сравнить множество."
+      ],
+      "expected": "Ожидаемый pool: ContactEmail org, explicit digest fallback без unknown event warn; active и email_verified обязательны. Нет адресов чужой org. Empty pool — ContactEmail своей org по contract. UI/письмо содержит правильную org/entity. Для daily_scheduled_batches_digest code routing необходимо сверить с Jira event-specific contract при расхождении.",
+      "recovery": "Нет publicly reachable trigger/config/долгое ожидание — BLOCKED этого ID с owner; не запускать внутренний scheduler или SQL ради зелёного статуса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3515.md"
+    },
+    {
+      "id": "SO-3560-001",
+      "ticket": "SO-3560",
+      "title": "Submit: запрет A→B и успешный B",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Scope same roles A/B; draft B с валидными draft lines",
+      "steps": [
+        "Read B before",
+        "POST /v1/payout-platform/batch/status/submit токеном A, body {batch_uuid,force_submit:false}",
+        "read B after",
+        "switch/независимый token B и повтор той же операции в допустимом состоянии."
+      ],
+      "expected": "A отказ scope (в getBatchAndUser ветках not_found, не произвольный 400); никаких изменений B/status/line count/totals/audit/operation/mail. Positive: B становится submitted, draft lines корректно преобразованы. Если positive невалиден, negative INCONCLUSIVE.",
+      "recovery": "Сохранить конечное состояние; для следующего case новый batch. Amount 1.00 — пример, взять допустимое значение rail/config.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-002",
+      "ticket": "SO-3560",
+      "title": "Approve: запрет A→B и успешный B",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Scope same roles A/B; submitted B, approve actor не creator, funds и OTP валидны",
+      "steps": [
+        "Read B before",
+        "POST /v1/payout-platform/batch/approve токеном A, body {batch_uuid,force_approve:false,email_otp?,phone_otp?}",
+        "read B after",
+        "switch/независимый token B и повтор той же операции в допустимом состоянии."
+      ],
+      "expected": "A отказ scope (в getBatchAndUser ветках not_found, не произвольный 400); никаких изменений B/status/line count/totals/audit/operation/mail. Positive: B approved/дальнейший штатный execution, единственное одобрение. Если positive невалиден, negative INCONCLUSIVE.",
+      "recovery": "Сохранить конечное состояние; для следующего case новый batch. Amount 1.00 — пример, взять допустимое значение rail/config.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-003",
+      "ticket": "SO-3560",
+      "title": "Cancel: запрет A→B и успешный B",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Scope same roles A/B; submitted B, допустимый actor",
+      "steps": [
+        "Read B before",
+        "POST /v1/payout-platform/batch/status/cancel токеном A, body {batch_uuid,reason:'SO3499 scope'}",
+        "read B after",
+        "switch/независимый token B и повтор той же операции в допустимом состоянии."
+      ],
+      "expected": "A отказ scope (в getBatchAndUser ветках not_found, не произвольный 400); никаких изменений B/status/line count/totals/audit/operation/mail. Positive: B cancelled, корректный audit. Если positive невалиден, negative INCONCLUSIVE.",
+      "recovery": "Сохранить конечное состояние; для следующего case новый batch. Amount 1.00 — пример, взять допустимое значение rail/config.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-004",
+      "ticket": "SO-3560",
+      "title": "Scheduled cancel: запрет A→B и успешный B",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Scope same roles A/B; approved B, scheduled_at в безопасном будущем",
+      "steps": [
+        "Read B before",
+        "POST /v1/payout-platform/batch/status/scheduled-cancel токеном A, body {batch_uuid,reason:'SO3499 scope'}",
+        "read B after",
+        "switch/независимый token B и повтор той же операции в допустимом состоянии."
+      ],
+      "expected": "A отказ scope (в getBatchAndUser ветках not_found, не произвольный 400); никаких изменений B/status/line count/totals/audit/operation/mail. Positive: B submitted, отменено расписание по контракту; не cancelled. Если positive невалиден, negative INCONCLUSIVE.",
+      "recovery": "Сохранить конечное состояние; для следующего case новый batch. Amount 1.00 — пример, взять допустимое значение rail/config.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-005",
+      "ticket": "SO-3560",
+      "title": "Continue execution: запрет A→B и успешный B",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Scope same roles A/B; B insufficient_balance с queued lines; funds для продолжения после negative",
+      "steps": [
+        "Read B before",
+        "POST /v1/payout-platform/batch/status/continue-execution токеном A, body {batch_uuid}",
+        "read B after",
+        "switch/независимый token B и повтор той же операции в допустимом состоянии."
+      ],
+      "expected": "A отказ scope (в getBatchAndUser ветках not_found, не произвольный 400); никаких изменений B/status/line count/totals/audit/operation/mail. Positive: B approved и scheduler продолжает только B; нет повторного списания. Если positive невалиден, negative INCONCLUSIVE.",
+      "recovery": "Сохранить конечное состояние; для следующего case новый batch. Amount 1.00 — пример, взять допустимое значение rail/config.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-006",
+      "ticket": "SO-3560",
+      "title": "Update batch: запрет A→B и успешный B",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Scope same roles A/B; draft B, полное валидное тело из HTTP каталога",
+      "steps": [
+        "Read B before",
+        "POST /v1/payout-platform/batch/update токеном A, body валидный полный Update body с B UUID и изменённым title",
+        "read B after",
+        "switch/независимый token B и повтор той же операции в допустимом состоянии."
+      ],
+      "expected": "A отказ scope (в getBatchAndUser ветках not_found, не произвольный 400); никаких изменений B/status/line count/totals/audit/operation/mail. Positive: Новое значение только B. Если positive невалиден, negative INCONCLUSIVE.",
+      "recovery": "Сохранить конечное состояние; для следующего case новый batch. Amount 1.00 — пример, взять допустимое значение rail/config.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-007",
+      "ticket": "SO-3560",
+      "title": "Draft line add: запрет A→B и успешный B",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Scope same roles A/B; draft B, approved destination B",
+      "steps": [
+        "Read B before",
+        "POST /v1/payout-platform/batch/draft-line/add токеном A, body валидные batch_uuid,destination_uuid,amount,reference",
+        "read B after",
+        "switch/независимый token B и повтор той же операции в допустимом состоянии."
+      ],
+      "expected": "A отказ scope (в getBatchAndUser ветках not_found, не произвольный 400); никаких изменений B/status/line count/totals/audit/operation/mail. Positive: Ровно одна новая draft line B. Если positive невалиден, negative INCONCLUSIVE.",
+      "recovery": "Сохранить конечное состояние; для следующего case новый batch. Amount 1.00 — пример, взять допустимое значение rail/config.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-008",
+      "ticket": "SO-3560",
+      "title": "Draft line update: запрет A→B и успешный B",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Scope same roles A/B; draft B с draft line",
+      "steps": [
+        "Read B before",
+        "POST /v1/payout-platform/batch/draft-line/update токеном A, body валидное тело с draft line UUID B",
+        "read B after",
+        "switch/независимый token B и повтор той же операции в допустимом состоянии."
+      ],
+      "expected": "A отказ scope (в getBatchAndUser ветках not_found, не произвольный 400); никаких изменений B/status/line count/totals/audit/operation/mail. Positive: Изменена только указанная draft line. Если positive невалиден, negative INCONCLUSIVE.",
+      "recovery": "Сохранить конечное состояние; для следующего case новый batch. Amount 1.00 — пример, взять допустимое значение rail/config.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-009",
+      "ticket": "SO-3560",
+      "title": "Draft line delete: запрет A→B и успешный B",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Scope same roles A/B; draft B с draft line",
+      "steps": [
+        "Read B before",
+        "POST /v1/payout-platform/batch/draft-line/delete токеном A, body валидное тело с draft line UUID B",
+        "read B after",
+        "switch/независимый token B и повтор той же операции в допустимом состоянии."
+      ],
+      "expected": "A отказ scope (в getBatchAndUser ветках not_found, не произвольный 400); никаких изменений B/status/line count/totals/audit/operation/mail. Positive: Удалена/исключена только эта draft line по контракту. Если positive невалиден, negative INCONCLUSIVE.",
+      "recovery": "Сохранить конечное состояние; для следующего case новый batch. Amount 1.00 — пример, взять допустимое значение rail/config.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-010",
+      "ticket": "SO-3560",
+      "title": "Regular line add: запрет A→B и успешный B",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Scope same roles A/B; submitted/returned_for_edit B, destination B",
+      "steps": [
+        "Read B before",
+        "POST /v1/payout-platform/batch/line/add токеном A, body {batch_uuid,destination_uuid,amount:'1.00',reference:'SO3499 <case>'}",
+        "read B after",
+        "switch/независимый token B и повтор той же операции в допустимом состоянии."
+      ],
+      "expected": "A отказ scope (в getBatchAndUser ветках not_found, не произвольный 400); никаких изменений B/status/line count/totals/audit/operation/mail. Positive: Ровно одна line, успех не сопровождается NotFound. Если positive невалиден, negative INCONCLUSIVE.",
+      "recovery": "Сохранить конечное состояние; для следующего case новый batch. Amount 1.00 — пример, взять допустимое значение rail/config.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-011",
+      "ticket": "SO-3560",
+      "title": "Regular line update: запрет A→B и успешный B",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Scope same roles A/B; submitted/returned_for_edit B, line B",
+      "steps": [
+        "Read B before",
+        "POST /v1/payout-platform/batch/line/update токеном A, body {line_uuid,destination_uuid,amount:'1.01',reference:'SO3499 <case>'}",
+        "read B after",
+        "switch/независимый token B и повтор той же операции в допустимом состоянии."
+      ],
+      "expected": "A отказ scope (в getBatchAndUser ветках not_found, не произвольный 400); никаких изменений B/status/line count/totals/audit/operation/mail. Positive: Только указанная line B, totals пересчитаны. Если positive невалиден, negative INCONCLUSIVE.",
+      "recovery": "Сохранить конечное состояние; для следующего case новый batch. Amount 1.00 — пример, взять допустимое значение rail/config.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-012",
+      "ticket": "SO-3560",
+      "title": "Regular line delete: запрет A→B и успешный B",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Scope same roles A/B; submitted/returned_for_edit B, line B",
+      "steps": [
+        "Read B before",
+        "POST /v1/payout-platform/batch/line/delete токеном A, body {line_uuid,reason:'SO3499 scope'}",
+        "read B after",
+        "switch/независимый token B и повтор той же операции в допустимом состоянии."
+      ],
+      "expected": "A отказ scope (в getBatchAndUser ветках not_found, не произвольный 400); никаких изменений B/status/line count/totals/audit/operation/mail. Positive: Только выбранная line удалена, totals/audit корректны. Если positive невалиден, negative INCONCLUSIVE.",
+      "recovery": "Сохранить конечное состояние; для следующего case новый batch. Amount 1.00 — пример, взять допустимое значение rail/config.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-013",
+      "ticket": "SO-3560",
+      "title": "OTP request: запрет A→B и успешный B",
+      "method": "API+mail",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Scope same roles A/B; submitted B, test actor eligible, почтовое/phone подтверждение доступно",
+      "steps": [
+        "Read B before",
+        "POST /v1/payout-platform/batch/otp/request токеном A, body {batch_uuid}",
+        "read B after",
+        "switch/независимый token B и повтор той же операции в допустимом состоянии."
+      ],
+      "expected": "A отказ scope (в getBatchAndUser ветках not_found, не произвольный 400); никаких изменений B/status/line count/totals/audit/operation/mail. Positive: У B приходит связанный OTP по реально включённой policy. Если positive невалиден, negative INCONCLUSIVE.",
+      "recovery": "Сохранить конечное состояние; для следующего case новый batch. Amount 1.00 — пример, взять допустимое значение rail/config.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-014",
+      "ticket": "SO-3560",
+      "title": "Approve с OTP другой org / batch / actor",
+      "method": "API+mail",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "Раздельные submitted A/B, legitimate OTP на A, оба actor права достаточны",
+      "steps": [
+        "OTP A использовать для B в валидной B-сессии",
+        "затем OTP B для B и отдельный wrong actor вариант."
+      ],
+      "expected": "OTP не авторизует чужой batch/org/actor; отказ не меняет B; корректный B OTP работает. Нет отдельного выдуманного validate-OTP endpoint: проверка через approve.",
+      "recovery": "Только тестовые rails/средства; one-time OTP не ретраить после неизвестного исхода.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-015",
+      "ticket": "SO-3560",
+      "title": "Line add не создаёт строку при отказе и retry",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Scope A/B, B submitted, уникальный reference",
+      "steps": [
+        "POST line/add B токеном A два раза с тем же валидным телом",
+        "B read lines",
+        "затем один B positive."
+      ],
+      "expected": "До B positive count/amount прежние, ни одной строки reference; после одна. Исторический баг «записало и вернуло NotFound» обнаруживается readback.",
+      "recovery": "Не ожидать идемпотентности двух успешных line/add без contract.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-016",
+      "ticket": "SO-3560",
+      "title": "Read isolation batch/lines/audit/download",
+      "method": "API+UI",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "B batch с линиями/audit/документом и валидные query/body",
+      "steps": [
+        "Параметризовать get-by-uuid,get-list,line/get-list,audit-log/get-history, доступный export/download",
+        "A клиент обращается к B",
+        "B контроль."
+      ],
+      "expected": "A list не содержит B, direct B не раскрывает объект/файл/actor; exact errors по route; B контроль возвращает правильный объект.",
+      "recovery": "Каждому route отдельный case suffix.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-017",
+      "ticket": "SO-3560",
+      "title": "Sibling resources isolation и третья org",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "Scope A/B, Outsider C; beneficiary/invoice/team B",
+      "steps": [
+        "A requests B beneficiary/destination/invoice/team UUID с валидным телом",
+        "C requests B batch",
+        "повтор B положительно."
+      ],
+      "expected": "Никакой утечки/мутации B; A active B membership не является разрешением в A-сессии.",
+      "recovery": "Список endpoints брать из актуального Swagger; не угадывать.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-018",
+      "ticket": "SO-3560",
+      "title": "Уведомление события B при last_selected A",
+      "method": "API+logs",
+      "priority": "P1",
+      "provenance": "J/R",
+      "preconditions": "B legitimate mutation, после запроса сразу switch A",
+      "steps": [
+        "Дождаться async event B",
+        "сопоставить operation/batch/org/recipients."
+      ],
+      "expected": "Событие и деньги остаются B; last_selected A не влияет на обработчик/recipient pool.",
+      "recovery": "Correlation IDs на реальный B event.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3560-019",
+      "ticket": "SO-3560",
+      "title": "Расширенный perimeter новых batch endpoints",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "R",
+      "preconditions": "Текущий каталог: invoice attach/detach/add-invoices/line documents/return/mark-delete",
+      "steps": [
+        "На каждый route с foreign identifier построить отдельно A-negative/B-positive и before/after",
+        "см. HTTP каталог и scope registry."
+      ],
+      "expected": "Новые пути не обходят invariant стори. Неподготовленный provider/fixture — BLOCKED конкретного route, не PASS родительского общего test.",
+      "recovery": "Не смешивать с 13 основными case count без развёртки.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3560.md"
+    },
+    {
+      "id": "SO-3561-001",
+      "ticket": "SO-3561",
+      "title": "Определить утверждённый rollout contract",
+      "method": "Документы/оператор",
+      "priority": "P0",
+      "provenance": "J/Q02",
+      "preconditions": "Release owner и версия Stage",
+      "steps": [
+        "Получить решение: отдельный catch-up либо post-rollout read-only audit",
+        "merge/deploy timestamps и migration run IDs."
+      ],
+      "expected": "Одна утверждённая ветка с ответственным; без решения статус BLOCKED, не N/A по комментарию-предложению.",
+      "recovery": "Внести ответ в decision log.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3561.md"
+    },
+    {
+      "id": "SO-3561-002",
+      "ticket": "SO-3561",
+      "title": "Изменения old writer не потерялись",
+      "method": "Операторские доказательства+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Контролируемый rollout либо архивный baseline с old/new pod IDs",
+      "steps": [
+        "Сопоставить созданный invite, disable, roles update old writer в overlap с итоговыми membership",
+        "проверить API итог."
+      ],
+      "expected": "Нет orphan, отозванный доступ не восстановлен, invite действителен по сроку; UUID/roles/status совпадают.",
+      "recovery": "Без timestamp/pod provenance UI сейчас доказывает только конечное состояние.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3561.md"
+    },
+    {
+      "id": "SO-3561-003",
+      "ticket": "SO-3561",
+      "title": "Новая запись совместима со старым reader",
+      "method": "Операторские доказательства",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Overlap logs и запись new writer, прочитанная old pod",
+      "steps": [
+        "Проверить отсутствие NULL scan/column errors на конкретном trace",
+        "после rollout login этой identity."
+      ],
+      "expected": "Нет auth downtime/scan failure; наличие последующего успешного login не доказывает overlap.",
+      "recovery": "Никакого самостоятельного rollback.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3561.md"
+    },
+    {
+      "id": "SO-3561-004",
+      "ticket": "SO-3561",
+      "title": "Backfill не перезапускался после новых login/disable",
+      "method": "Операторские доказательства+статический анализ",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Migration audit и release notes",
+      "steps": [
+        "Проверить run history",
+        "сравнить newer identity.updated_at от login и membership.status после disable."
+      ],
+      "expected": "Запрет повторного SO-3500 backfill зафиксирован; свежие access изменения не overwritten; комментарий в коде не оправдывает rerun.",
+      "recovery": "Не исполнять backfill в тесте.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3561.md"
+    },
+    {
+      "id": "SO-3561-005",
+      "ticket": "SO-3561",
+      "title": "Post-rollout orphan/stale audit",
+      "method": "Операторский read-only",
+      "priority": "P1",
+      "provenance": "Q02",
+      "preconditions": "Утверждённые оператором запросы и baseline, без прямого QA DB access",
+      "steps": [
+        "Получить counts+redacted sample для identity без ожидаемой membership и не обновлённых legacy-пар",
+        "сверить известные новые legit identities."
+      ],
+      "expected": "Нулевые необъяснённые расхождения либо конкретный remediation ticket; новые multi-org строки не ошибочно сравниваются с legacy 1:1.",
+      "recovery": "Не выдавать автоматический UPDATE по результату.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3561.md"
+    },
+    {
+      "id": "SO-3561-006",
+      "ticket": "SO-3561",
+      "title": "Rollback boundary документирован",
+      "method": "Документы/оператор",
+      "priority": "P1",
+      "provenance": "J/R",
+      "preconditions": "Release runbook",
+      "steps": [
+        "Проверить что legacy drop вынесен, известна несовместимость новых identities со старым writer и backout strategy."
+      ],
+      "expected": "Откат/совместимость имеет владельца и доказательства, SO-3562 удержан до readiness.",
+      "recovery": "Не выполнять rollback или DDL.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3561.md"
+    },
+    {
+      "id": "SO-3600-001",
+      "ticket": "SO-3600",
+      "title": "PII masked в invite/list/detail",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Frank A с узнаваемыми PII, B pending false",
+      "steps": [
+        "Invite B, GET list B и detail B",
+        "самостоятельно Frank /me A",
+        "сохранить ключи/типы."
+      ],
+      "expected": "B first_name,last_name,phone,last_login_at,email_verified_at пустые строки; email_verified=false; email/roles/status/expiry доступны, accepted=false; /me самого Frank не masked.",
+      "recovery": "Проверять raw JSON, не только UI.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3600.md"
+    },
+    {
+      "id": "SO-3600-002",
+      "ticket": "SO-3600",
+      "title": "Каждое identity поле запрещено до acceptance",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "F2 Frank B false, baseline A/B",
+      "steps": [
+        "Отдельными параметризованными тестами изменить email/first_name/last_name/phone через B update с валидными roles",
+        "после каждого read A/B."
+      ],
+      "expected": "not_allowed; ни одно поле и roles того же failed запроса не изменены; OTP/email destination прежний.",
+      "recovery": "После accept B повторить разрешённый edit на новом clone или восстановить baseline.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3600.md"
+    },
+    {
+      "id": "SO-3600-003",
+      "ticket": "SO-3600",
+      "title": "Roles-only update не шлёт masked поля",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "B pending false",
+      "steps": [
+        "POST update {user_uuid,roles}",
+        "затем update с identity=null, отдельно omitted, отдельно empty string при непустом baseline."
+      ],
+      "expected": "Omitted roles-only успешен и PII нетронуты; null поведение зафиксировать по *string; empty как реальное изменение запрещено; A roles прежние.",
+      "recovery": "Вернуть B roles.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3600.md"
+    },
+    {
+      "id": "SO-3600-004",
+      "ticket": "SO-3600",
+      "title": "Active вручную не значит accepted",
+      "method": "API+Hermes",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "B pending false, пользователь в B не входит",
+      "steps": [
+        "Hermes status=active",
+        "проверить invitation_accepted и попробовать B identity edit",
+        "затем сам пользователь switch B."
+      ],
+      "expected": "До входа accepted=false/gate закрыт; при switch по C accepted становится true только B; другие false не меняются.",
+      "recovery": "Q03 отражает login/switch extension.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3600.md"
+    },
+    {
+      "id": "SO-3600-005",
+      "ticket": "SO-3600",
+      "title": "Enable/resend не создают acceptance",
+      "method": "API+Hermes",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Never accepted B; отдельный previously accepted B",
+      "steps": [
+        "Disable→enable→resend на обоих",
+        "readback после каждого."
+      ],
+      "expected": "false остаётся false; true история не сбрасывается; status/token state меняются отдельно; role edit допустим в обоих.",
+      "recovery": "Последующее explicit accept обеспечивает recovery.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3600.md"
+    },
+    {
+      "id": "SO-3600-006",
+      "ticket": "SO-3600",
+      "title": "После accept глобальная правка имени и телефона",
+      "method": "API+UI",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Frank A/B accepted, C false",
+      "steps": [
+        "AdminB меняет имя/phone",
+        "читать A/B и C masked",
+        "сам пользователь /me."
+      ],
+      "expected": "Изменения глобальны A/B/self; C остаётся masked/gated; B roles не влияют A.",
+      "recovery": "Вернуть baseline PII.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3600.md"
+    },
+    {
+      "id": "SO-3600-007",
+      "ticket": "SO-3600",
+      "title": "Email change: старый адрес, verification и audit",
+      "method": "API+mail",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "EmailEdit accepted A/B, QA old/new адреса",
+      "steps": [
+        "AdminB меняет email",
+        "получить mail event на old",
+        "читать identity через A/B",
+        "новый login на new",
+        "проверить old login."
+      ],
+      "expected": "Identity UUID прежний, новый email глобален; уведомление именно old, audit old/new/actor/org; verified reset до нового OTP login; old не логинится.",
+      "recovery": "Отдельный fixture, restore штатно; не принять новый OTP login за исходный verified.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3600.md"
+    },
+    {
+      "id": "SO-3600-008",
+      "ticket": "SO-3600",
+      "title": "Занятый email не оставляет partial write",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "R/C",
+      "preconditions": "EmailEdit и другой реальный QA identity; baseline",
+      "steps": [
+        "Update принятого пользователя на email другой identity одновременно с roles/имя",
+        "readback обеих org."
+      ],
+      "expected": "Отказ конфликта, обе identity целы, roles/PII исходны; валидный свободный адрес в recovery проходит.",
+      "recovery": "Не создавать тест с похожим только регистром email.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3600.md"
+    },
+    {
+      "id": "SO-3600-009",
+      "ticket": "SO-3600",
+      "title": "Earliest live bootstrap и recovery после disable",
+      "method": "API+mail",
+      "priority": "P0",
+      "provenance": "C/Q03",
+      "preconditions": "DualBootstrap A раньше B, оба live, password нет",
+      "steps": [
+        "Попытка first password B",
+        "AdminA disable A",
+        "повтор B",
+        "затем login."
+      ],
+      "expected": "Пока A live — not_allowed без password_already_set; после A disabled B eligible и active; A disabled не воскрес; пароль установлен один раз.",
+      "recovery": "Отдельный clone для expired A через F7.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3600.md"
+    },
+    {
+      "id": "SO-3600-010",
+      "ticket": "SO-3600",
+      "title": "Принятие не даёт B скрытую запись identity",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Boris A/B pending baseline",
+      "steps": [
+        "Accept token/organisation по отдельным clones",
+        "сравнить PII/пароль/verified до/после через self и owner."
+      ],
+      "expected": "Ни одно identity поле не изменено accept; согласие B не ставится C; аудит actor=self.",
+      "recovery": "Last_login изменяется только отдельным login, отделить timestamps.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3600.md"
+    },
+    {
+      "id": "SO-3600-011",
+      "ticket": "SO-3600",
+      "title": "Expiry/disable и подмена bootstrap tokens",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "F7, disabled live, чужой token; сильный валидный password",
+      "steps": [
+        "Попытаться set-password каждой ссылкой",
+        "проверить статус/старые credentials",
+        "resend valid и штатное завершение."
+      ],
+      "expected": "Не активированы запрещённые memberships, чужая существующая identity не перезаписана. Endpoint public: владение ссылкой новой identity само является bootstrap, auth ownership требовать только для accept.",
+      "recovery": "Ссылки только тестовых пользователей.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3600.md"
+    },
+    {
+      "id": "SO-3600-012",
+      "ticket": "SO-3600",
+      "title": "Legacy acceptance backfill active only",
+      "method": "Операторские доказательства+API",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "До-миграционные active/pending/disabled baseline",
+      "steps": [
+        "Сопоставить accepted после миграции, затем pending/disabled recovery через самостоятельное действие."
+      ],
+      "expected": "Active получили accepted, pending/disabled нет автоматического согласия; без исторического baseline эта часть BLOCKED.",
+      "recovery": "Не перезапускать миграцию ради проверки.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3600.md"
+    },
+    {
+      "id": "SO-3601-001",
+      "ticket": "SO-3601",
+      "title": "No-active live B/C: login и /me",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Dmitry disabled A, B/C live pending, пароль есть",
+      "steps": [
+        "Login OTP",
+        "/me",
+        "читать B/C Adminами."
+      ],
+      "expected": "Token привязан к pending candidate; organisations=[]; B/C приглашения с nullable metadata, без токенов; обе pending false; last_selected не стал B/C.",
+      "recovery": "Далее explicit accept отдельным case.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3601.md"
+    },
+    {
+      "id": "SO-3601-002",
+      "ticket": "SO-3601",
+      "title": "Разрешённые личные endpoints в pending",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Dmitry pending B; C pending",
+      "steps": [
+        "/me, refresh-token",
+        "accept C по organisation_uuid",
+        "switch C",
+        "читать business C."
+      ],
+      "expected": "/me и refresh работают до accept; C active после accept; switch доступен из B pending в C active, business C после switch успешен.",
+      "recovery": "Не требовать бизнес доступа до switch.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3601.md"
+    },
+    {
+      "id": "SO-3601-003",
+      "ticket": "SO-3601",
+      "title": "Все выбранные business endpoints закрыты pending",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "Pending session, valid fixtures в её org",
+      "steps": [
+        "Параметризовать get-list batch/beneficiary/invoice/org-user и валидные create/update/OTP endpoints из scope",
+        "читать before/after владельцем."
+      ],
+      "expected": "401 auth User is not active либо точный подтверждённый contract; нет writes/mail/денежных операций; 429 не подходит.",
+      "recovery": "После accept+switch same positive request проходит.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3601.md"
+    },
+    {
+      "id": "SO-3601-004",
+      "ticket": "SO-3601",
+      "title": "Приём current pending без нового login",
+      "method": "API+UI",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Только B pending live и пароль",
+      "steps": [
+        "Login",
+        "accept B по org UUID",
+        "снова /me той же access pair",
+        "UI продолжает."
+      ],
+      "expected": "B active, /me current доступен; не обязателен повтор OTP; явного второго acceptance нет.",
+      "recovery": "Не навязывать выдачу токенов accept endpoint.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3601.md"
+    },
+    {
+      "id": "SO-3601-005",
+      "ticket": "SO-3601",
+      "title": "No-active и нет живых invitations",
+      "method": "API+UI",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Grace; отдельно только expired F7",
+      "steps": [
+        "request-otp/login по reachable contract",
+        "проверить отсутствие новой сессии/маршрут UI."
+      ],
+      "expected": "Generic auth отказ, не пустая ghost-session; expired не включён как usable. Старая уже открытая сессия рассматривается отдельным UI case.",
+      "recovery": "Новый valid invite восстанавливает вход.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3601.md"
+    },
+    {
+      "id": "SO-3601-006",
+      "ticket": "SO-3601",
+      "title": "Active предпочтительнее tokenless pending",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "C/J",
+      "preconditions": "A active, B tokenless pending; last_selected допустимый",
+      "steps": [
+        "Login",
+        "/me",
+        "readback B."
+      ],
+      "expected": "A остаётся active session, B не активирован побочным логином в A.",
+      "recovery": "Принять B по org если доступен, Q04 tokenless accepted отдельно.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3601.md"
+    },
+    {
+      "id": "SO-3601-007",
+      "ticket": "SO-3601",
+      "title": "Tokenless pending предпочтительнее invited pending",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "C",
+      "preconditions": "Нет active; B live invite раньше, C tokenless pending позже",
+      "steps": [
+        "Login",
+        "/me",
+        "readback B/C."
+      ],
+      "expected": "C активируется и accepted по login; B live остаётся pending; last_selected=C.",
+      "recovery": "Собственный fixture.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3601.md"
+    },
+    {
+      "id": "SO-3601-008",
+      "ticket": "SO-3601",
+      "title": "Pending refresh и ротация",
+      "method": "API",
+      "priority": "P0",
+      "provenance": "J/C",
+      "preconditions": "Pending live B, исходный refresh",
+      "steps": [
+        "Refresh",
+        "/me новой парой",
+        "повтор old refresh."
+      ],
+      "expected": "Новая ограниченная B пара, pending не активируется; old одноразовый; business закрыт.",
+      "recovery": "Не использовать auto-refresh при измерении.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3601.md"
+    },
+    {
+      "id": "SO-3601-009",
+      "ticket": "SO-3601",
+      "title": "Expired pending refresh и recovery resend",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "Pending session получена до expiry F7; токен ещё технически жив",
+      "steps": [
+        "После expiry refresh",
+        "resend B админом",
+        "повтор прежнего refresh",
+        "новый login."
+      ],
+      "expected": "Expired отказ; C-код расходует refresh на окончательный expiry, после resend старая пара не возрождается; новый login/accept works.",
+      "recovery": "Не делать универсальный assert «любой failed refresh сохраняется».",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3601.md"
+    },
+    {
+      "id": "SO-3601-010",
+      "ticket": "SO-3601",
+      "title": "Failed refresh по disabled расходуется, transient не симулировать ложным 500",
+      "method": "API+статическая граница",
+      "priority": "P1",
+      "provenance": "C/Q",
+      "preconditions": "A refresh до disable; optional controlled infra evidence",
+      "steps": [
+        "Disable A",
+        "refresh fail",
+        "восстановить membership и повтор старого refresh",
+        "новый login. Missing-row/DB transient без интерфейса отдельно."
+      ],
+      "expected": "Disabled старый refresh spent; новый login работает. Проверка сохранения при внутреннем transient не доказана client-side mock и помечается coverage boundary.",
+      "recovery": "Не удалять membership напрямую для setup.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3601.md"
+    },
+    {
+      "id": "SO-3601-011",
+      "ticket": "SO-3601",
+      "title": "Отзыв текущего active при оставшейся B",
+      "method": "UI+API",
+      "priority": "P0",
+      "provenance": "J SO-3507",
+      "preconditions": "Открытый A UI, B active; отдельный admin",
+      "steps": [
+        "Disable A",
+        "инициировать read UI",
+        "наблюдать fallback/selection",
+        "затем fresh login."
+      ],
+      "expected": "Нет white screen/бесконечного login loop; B reachable; API A token остаётся отказанным, восстановление UI не означает разрешение A.",
+      "recovery": "Восстановить A только после фиксации evidence.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3601.md"
+    },
+    {
+      "id": "SO-3601-012",
+      "ticket": "SO-3601",
+      "title": "No-active last_selected не портится",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Remembered A, затем disable A и live B/C",
+      "steps": [
+        "Login pending",
+        "accept C без switch",
+        "затем AdminA восстановить active A",
+        "fresh login."
+      ],
+      "expected": "Pending-login/accept не записывают B/C; логин снова A, если last_selected=A; после switch C логин C.",
+      "recovery": "Не делать промежуточный active login до проверки.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3601.md"
+    },
+    {
+      "id": "SO-3726-001",
+      "ticket": "SO-3726",
+      "title": "Ссылка existing invite в авторизованной A",
+      "method": "UI+API+mail",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Boris A logged in, B live token",
+      "steps": [
+        "Открыть /accept-invitation?token=...",
+        "посмотреть нейтральный pre-accept текст",
+        "Accept",
+        "Stay."
+      ],
+      "expected": "До accept не выдумано имя B из secret; после видно B из ответа; B active; A current; token вычищен URL.",
+      "recovery": "Screenshot без credential.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3726.md"
+    },
+    {
+      "id": "SO-3726-002",
+      "ticket": "SO-3726",
+      "title": "Ссылка разлогиненным переживает OTP",
+      "method": "UI+API+mail",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Fresh context, existing Boris B invite",
+      "steps": [
+        "Открыть mail link",
+        "Sign in to accept",
+        "password/OTP login",
+        "продолжить Accept."
+      ],
+      "expected": "Вернулся на accept page; pending token не потерян; B принята только после click; нет установки нового пароля.",
+      "recovery": "Storage и trace redacted.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3726.md"
+    },
+    {
+      "id": "SO-3726-003",
+      "ticket": "SO-3726",
+      "title": "Приглашение из header без письма",
+      "method": "UI+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "A active, B/C pending, mail access не требуется",
+      "steps": [
+        "Header Invitations→B Accept",
+        "выбрать switch",
+        "C оставить."
+      ],
+      "expected": "B active/current после switch, C pending остаётся; UI не требует invite_token.",
+      "recovery": "Повтор отдельным clone для Stay.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3726.md"
+    },
+    {
+      "id": "SO-3726-004",
+      "ticket": "SO-3726",
+      "title": "No-active выбор B/C до бизнес loaders",
+      "method": "UI+network",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Dmitry A disabled, B/C live pending",
+      "steps": [
+        "Login",
+        "наблюдать select-organisation",
+        "Accept C",
+        "войти в C."
+      ],
+      "expected": "Нет business loaders до решения org, нет 401-loop; UI список metadata nullable; C usable без relogin.",
+      "recovery": "Network запись без OTP values.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3726.md"
+    },
+    {
+      "id": "SO-3726-005",
+      "ticket": "SO-3726",
+      "title": "Приглашение без inviter/expiry",
+      "method": "UI",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Tokenless pending другой org у existing user",
+      "steps": [
+        "Открыть список",
+        "принять по org UUID."
+      ],
+      "expected": "Null поля не ломают дату/верстку; отображение осмысленное; accept работает.",
+      "recovery": "Не делать tokenless first login если нужен pending экран.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3726.md"
+    },
+    {
+      "id": "SO-3726-006",
+      "ticket": "SO-3726",
+      "title": "Чужой/unknown/spent/expired token",
+      "method": "UI+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Отдельные ссылки только QA users; F7 для expiry",
+      "steps": [
+        "Открыть каждую в авторизованной другой/своей сессии",
+        "попробовать Accept",
+        "исправить аккаунт/ссылку."
+      ],
+      "expected": "Generic error для foreign/not_found без PII; expired понятен; можно выйти/повторить; target не активирован ошибочным actor.",
+      "recovery": "Не принять отсутствие runtime crash за полноценный PASS.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3726.md"
+    },
+    {
+      "id": "SO-3726-007",
+      "ticket": "SO-3726",
+      "title": "Activate existing password и earliest error",
+      "method": "UI+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Existing B live; DualBootstrap поздний B token",
+      "steps": [
+        "Открыть /activate обоих",
+        "valid new password submit."
+      ],
+      "expected": "Existing: password_already_set даёт путь sign in/accept с тем же token; поздний bootstrap: текст earliest invite; пароль не изменён.",
+      "recovery": "Далее правильный поток работает.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3726.md"
+    },
+    {
+      "id": "SO-3726-008",
+      "ticket": "SO-3726",
+      "title": "Token удалён URL и back history",
+      "method": "UI",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Fresh invitation link; previous page own app",
+      "steps": [
+        "Открыть link, дождаться capture",
+        "reload",
+        "переход/login/back/forward",
+        "logout и вход другим QA actor."
+      ],
+      "expected": "Токен не остаётся address/history после replace; переживает нужный login, не переносится к следующей identity после logout; не публиковать storage value.",
+      "recovery": "Проверить только наличие/отсутствие, не скрин токена.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3726.md"
+    },
+    {
+      "id": "SO-3726-009",
+      "ticket": "SO-3726",
+      "title": "Accept успех, switch ошибка",
+      "method": "UI+API",
+      "priority": "P1",
+      "provenance": "R",
+      "preconditions": "B live; можно временно abort switch собственного запроса",
+      "steps": [
+        "Accept B",
+        "дать switch fail",
+        "refresh /me",
+        "повтор switch."
+      ],
+      "expected": "B уже active, UI не просит вновь принимать spent invite; retry switch даёт доступ; нет двойной активации.",
+      "recovery": "Убрать route override.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3726.md"
+    },
+    {
+      "id": "SO-3726-010",
+      "ticket": "SO-3726",
+      "title": "Двойной click и повтор открытия",
+      "method": "UI+API",
+      "priority": "P1",
+      "provenance": "J/R",
+      "preconditions": "Отдельный fresh B invite",
+      "steps": [
+        "Два click Accept быстро",
+        "дождаться результата",
+        "открыть URL снова."
+      ],
+      "expected": "Кнопка pending блокирует duplicate; возможный spent ответ обработан, B активирована один раз; нет white screen.",
+      "recovery": "Audit count/requests зафиксировать.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3726.md"
+    },
+    {
+      "id": "SO-3726-011",
+      "ticket": "SO-3726",
+      "title": "Пустой org выбор и утрата доступа в открытой сессии",
+      "method": "UI+API",
+      "priority": "P0",
+      "provenance": "J/Q06",
+      "preconditions": "Открытый A, админ disable A; отдельно current pending accepted reinvite",
+      "steps": [
+        "Инициировать /me/navigation",
+        "проверить экран no access/select и sign out/retry."
+      ],
+      "expected": "Нет бесконечной загрузки/логин-петли; имеющееся приглашение reachable; особую пустую invitations ветку сопоставить SO-3856.",
+      "recovery": "Без live UI не утверждать fix.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3726.md"
+    },
+    {
+      "id": "SO-3726-012",
+      "ticket": "SO-3726",
+      "title": "Безопасный redirect после login",
+      "method": "UI",
+      "priority": "P1",
+      "provenance": "R",
+      "preconditions": "Own deep link и crafted внешний redirect как тестовый параметр",
+      "steps": [
+        "Login с внутренним redirect",
+        "отдельно внешним URL в redirect, не переходить к сторонним данным."
+      ],
+      "expected": "Внутренний возврат работает; внешний redirect не уводит за origin; invitation token не попадает наружу.",
+      "recovery": "Использовать зарезервированный example.invalid для отрицательного адреса.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3726.md"
+    },
+    {
+      "id": "SO-3727-001",
+      "ticket": "SO-3727",
+      "title": "Маскировка pending в таблице и карточке",
+      "method": "UI+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Frank B false, известный baseline A",
+      "steps": [
+        "Team B desktop/table и доступный alternate row view",
+        "открыть edit."
+      ],
+      "expected": "Email как заголовок, badge Awaiting acceptance/Invitation pending по актуальному UI; нет имени/phone/last login/verified утечки; raw API masked.",
+      "recovery": "Не считать пустые подписи правильным UX, должна быть подсказка.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3727.md"
+    },
+    {
+      "id": "SO-3727-002",
+      "ticket": "SO-3727",
+      "title": "Roles-only Save pending",
+      "method": "UI+network+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Frank pending B",
+      "steps": [
+        "Изменить роли",
+        "захватить POST /org-user/update",
+        "save/reopen/read A/B."
+      ],
+      "expected": "Payload только user_uuid+roles, identity keys отсутствуют; успешное сохранение B, PII A прежние, форма не требует пустое имя/phone.",
+      "recovery": "Вернуть roles.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3727.md"
+    },
+    {
+      "id": "SO-3727-003",
+      "ticket": "SO-3727",
+      "title": "Identity read-only, статус active false",
+      "method": "UI+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Never accepted B, Hermes active вручную",
+      "steps": [
+        "Открыть edit",
+        "проверить input readOnly/disabled и help",
+        "изменить только роль."
+      ],
+      "expected": "Личные данные недоступны по invitation_accepted, даже при active; роли доступны; нет обхода через status chip.",
+      "recovery": "Не логинить target до проверки.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3727.md"
+    },
+    {
+      "id": "SO-3727-004",
+      "ticket": "SO-3727",
+      "title": "После acceptance форма открывает PII",
+      "method": "UI+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Frank B false, Team открыт",
+      "steps": [
+        "Сам Frank accept B другим context",
+        "обновить Team/edit",
+        "сохранить допустимое имя."
+      ],
+      "expected": "PII и editing доступны после получения true; изменение отражено в A/self, не C false.",
+      "recovery": "Восстановить имя.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3727.md"
+    },
+    {
+      "id": "SO-3727-005",
+      "ticket": "SO-3727",
+      "title": "Ошибка повторного invite active/pending/disabled",
+      "method": "UI+API",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Три отдельные membership B",
+      "steps": [
+        "Invite того же email",
+        "увидеть form error/action hint",
+        "выполнить resend/enable по указанию."
+      ],
+      "expected": "Осмысленные различающиеся сообщения, форма не закрывается ложным success; remediation доступна и завершается.",
+      "recovery": "Не требовать точной английской строки если contract semantic.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3727.md"
+    },
+    {
+      "id": "SO-3727-006",
+      "ticket": "SO-3727",
+      "title": "Disable → Enable → Re-Invite через Team",
+      "method": "UI+API+mail",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Disposable accepted user B, A active",
+      "steps": [
+        "В Team пройти действия, после каждого readback",
+        "resend",
+        "user принимает приглашение."
+      ],
+      "expected": "Status transitions корректны, accepted history сохраняется, письмо branch accept, A не отключена.",
+      "recovery": "Финально B active по явному accept.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3727.md"
+    },
+    {
+      "id": "SO-3727-007",
+      "ticket": "SO-3727",
+      "title": "Accepted disabled и pending true — не путать с false",
+      "method": "UI+API",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "Elena цикл F6",
+      "steps": [
+        "Открыть Team/edit B до и после resend, проверить поля и badge."
+      ],
+      "expected": "Gate следует accepted, не одному status; true не маскируется как никогда не принимавший; invitation остаётся reachable согласно SO-3856.",
+      "recovery": "Зафиксировать UX ambiguity отдельно.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3727.md"
+    },
+    {
+      "id": "SO-3727-008",
+      "ticket": "SO-3727",
+      "title": "Права non-admin и свежие роли после switch",
+      "method": "UI+API",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "Alice admin A, checker B",
+      "steps": [
+        "Team admin action A видна",
+        "switch B",
+        "direct Team URL/action и API негатив."
+      ],
+      "expected": "Недоступные админские действия скрыты/запрещены сервером; A admin privilege не протекает B.",
+      "recovery": "Не подменять backend check UI-only.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3727.md"
+    },
+    {
+      "id": "SO-3727-009",
+      "ticket": "SO-3727",
+      "title": "Полный invite payload и ошибки формы",
+      "method": "UI+API",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Новый email и валидные имена/phone/role",
+      "steps": [
+        "Пустые обязательные поля invite, затем корректный submit",
+        "update pending отдельно."
+      ],
+      "expected": "Invite требует исходные PII; update pending не требует; пустой masked update не отправляется.",
+      "recovery": "Новый fixture на успешный invite.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3727.md"
+    },
+    {
+      "id": "SO-3727-010",
+      "ticket": "SO-3727",
+      "title": "Сбой update и retry не стирает профиль",
+      "method": "UI+API fault injection",
+      "priority": "P1",
+      "provenance": "R",
+      "preconditions": "Pending и accepted по отдельности",
+      "steps": [
+        "Abort один update",
+        "UI error",
+        "повтор валидного действия",
+        "readback обеих org."
+      ],
+      "expected": "Нет ложного сохранения/потери формы; роли/identity не обнулены; после retry сохранено ровно намеренное изменение.",
+      "recovery": "Снять route override.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3727.md"
+    },
+    {
+      "id": "SO-3856-001",
+      "ticket": "SO-3856",
+      "title": "Главный баг: повторное B приглашение видно из A",
+      "method": "API+UI+mail",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Elena F6, A current, B accepted history",
+      "steps": [
+        "После каждого перехода читать B",
+        "resend B",
+        "/me A",
+        "открыть header invitations."
+      ],
+      "expected": "B pending+accepted=true и live token; B присутствует invitations несмотря на true; UI показывает B, письмо отправлено.",
+      "recovery": "Не считать accepted=true дефектом.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3856.md"
+    },
+    {
+      "id": "SO-3856-002",
+      "ticket": "SO-3856",
+      "title": "Принять reinvite по organisation_uuid",
+      "method": "API+UI",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Отдельная Elena после F6",
+      "steps": [
+        "Accept B из header",
+        "/me A",
+        "switch B",
+        "business B."
+      ],
+      "expected": "B active, исчезает invitations; A остаётся до switch; credentials и другие memberships сохранны.",
+      "recovery": "Новый suffix на rerun.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3856.md"
+    },
+    {
+      "id": "SO-3856-003",
+      "ticket": "SO-3856",
+      "title": "Принять reinvite по mail link",
+      "method": "API+UI+mail",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Отдельная Elena после F6",
+      "steps": [
+        "Открыть свежую /accept-invitation",
+        "accept",
+        "Stay/switch."
+      ],
+      "expected": "Тот же результат, UI не просит установить новый пароль; old spent link не активирует снова.",
+      "recovery": "Token из конкретного resend checkpoint.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3856.md"
+    },
+    {
+      "id": "SO-3856-004",
+      "ticket": "SO-3856",
+      "title": "Просроченный reinvite исключён",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Elena B previously accepted, expired F7; A active",
+      "steps": [
+        "/me A",
+        "accept expired B",
+        "resend B",
+        "/me A."
+      ],
+      "expected": "Expired отсутствует, отказ не меняет статус; после resend B вновь в invitations и принимается.",
+      "recovery": "Без expired fixture BLOCKED.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3856.md"
+    },
+    {
+      "id": "SO-3856-005",
+      "ticket": "SO-3856",
+      "title": "Current accepted pending с live token",
+      "method": "API+UI",
+      "priority": "P0",
+      "provenance": "J/C/Q04",
+      "preconditions": "Elena только B usable pending, accepted=true, live token",
+      "steps": [
+        "Login B",
+        "/me",
+        "открыть select-organisation и попытаться принять B штатным UI."
+      ],
+      "expected": "По C invitations может быть []; user.status=pending/org=B. J требует reachable recovery без письма; если UI показывает только No access — потенциальный дефект с exact evidence.",
+      "recovery": "Отдельно manual accept org B как диагностический контроль, не засчитывать UI pass.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3856.md"
+    },
+    {
+      "id": "SO-3856-006",
+      "ticket": "SO-3856",
+      "title": "Other accepted tokenless pending",
+      "method": "API+UI",
+      "priority": "P1",
+      "provenance": "C/Q04",
+      "preconditions": "A active, B accepted→disabled→enable, без resend",
+      "steps": [
+        "Login A",
+        "/me",
+        "switch B",
+        "поиск штатного UI восстановления",
+        "затем resend B."
+      ],
+      "expected": "C исключает B из invitations и не активирует при A login; выявить usability gap; resend возвращает reachable invite. Не считать первоначальную недостижимость green.",
+      "recovery": "Согласовать product verdict Q04.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3856.md"
+    },
+    {
+      "id": "SO-3856-007",
+      "ticket": "SO-3856",
+      "title": "Never-accepted tokenless, current и other",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "C/R",
+      "preconditions": "Клоны B tokenless accepted=false; A active или absent",
+      "steps": [
+        "/me при A",
+        "затем only-B login",
+        "проверить nullable inviter/expiry."
+      ],
+      "expected": "Other B отображается приглашением; only-B самоактивируется на login; null не строка null и не просрочка.",
+      "recovery": "Readback accepted/states.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3856.md"
+    },
+    {
+      "id": "SO-3856-008",
+      "ticket": "SO-3856",
+      "title": "После активации, disable и независимый C",
+      "method": "API",
+      "priority": "P1",
+      "provenance": "J/R",
+      "preconditions": "A current, B reinvited live, C pending live",
+      "steps": [
+        "Accept B",
+        "/me",
+        "disable B",
+        "/me",
+        "принять C."
+      ],
+      "expected": "B не висит как pending после active/disabled, C не потеряно и работает.",
+      "recovery": "Сохранить manifests.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3856.md"
+    },
+    {
+      "id": "SO-3893-001",
+      "ticket": "SO-3893",
+      "title": "Link A→B без повторного ввода identity",
+      "method": "Hermes UI+API",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Disposable user A, B/C absent",
+      "steps": [
+        "Edit A→Link to another organisation→B roles/status→Save."
+      ],
+      "expected": "Нет email/phone/password повторного ввода; create API связан с исходной identity; B добавлена, A неизменна.",
+      "recovery": "Сохранить UUID обеих membership.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3893.md"
+    },
+    {
+      "id": "SO-3893-002",
+      "ticket": "SO-3893",
+      "title": "Selector исключает active/pending/disabled org",
+      "method": "Hermes UI",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "User A active, B pending, C disabled; возможно иные доступные org",
+      "steps": [
+        "Открыть Link selector, поиск A/B/C."
+      ],
+      "expected": "Ни A, ни B, ни C нельзя предложить как новый link; список не фильтруется только по active.",
+      "recovery": "Не линковать к реальным остальным org.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3893.md"
+    },
+    {
+      "id": "SO-3893-003",
+      "ticket": "SO-3893",
+      "title": "Redirect в тот же user и новую org",
+      "method": "Hermes UI+API",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "User A, B absent",
+      "steps": [
+        "Link B",
+        "проверить URL/edit selected org, toast, roles/status."
+      ],
+      "expected": "Тот же user uuid, query organisation_uuid=B; toast про granted access, не new account; значения B видны.",
+      "recovery": "Открыть A для контроля.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3893.md"
+    },
+    {
+      "id": "SO-3893-004",
+      "ticket": "SO-3893",
+      "title": "Link с каждым допустимым status",
+      "method": "Hermes UI+API",
+      "priority": "P1",
+      "provenance": "J/C",
+      "preconditions": "Отдельные clones для pending/active/disabled B",
+      "steps": [
+        "Link B с status",
+        "не делать target login раньше readback",
+        "проверить memberships."
+      ],
+      "expected": "Status именно выбранный; pending tokenless не является отправленным invite; active не автоматически accepted; disabled доступа не даёт.",
+      "recovery": "Login/accept поведение покрывает auth suite.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3893.md"
+    },
+    {
+      "id": "SO-3893-005",
+      "ticket": "SO-3893",
+      "title": "Required fields и cancel",
+      "method": "Hermes UI",
+      "priority": "P1",
+      "provenance": "J/R",
+      "preconditions": "B absent, modal открыт",
+      "steps": [
+        "Submit без org/roles/status по вариантам",
+        "cancel",
+        "reopen."
+      ],
+      "expected": "Валидация без лишнего create; отмена не добавляет membership и не меняет A.",
+      "recovery": "Затем валидный link как контроль.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3893.md"
+    },
+    {
+      "id": "SO-3893-006",
+      "ticket": "SO-3893",
+      "title": "Stale selector после параллельного link",
+      "method": "Hermes UI+API",
+      "priority": "P1",
+      "provenance": "R",
+      "preconditions": "Две edit pages, B доступна в обеих",
+      "steps": [
+        "Page1 link B",
+        "Page2 отправить stale B",
+        "readback."
+      ],
+      "expected": "Одна B membership, понятный conflict; identity/roles первого link не затёрты; без duplicate/500.",
+      "recovery": "Refresh page2.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3893.md"
+    },
+    {
+      "id": "SO-3893-007",
+      "ticket": "SO-3893",
+      "title": "Нет доступных целей",
+      "method": "Hermes UI",
+      "priority": "P2",
+      "provenance": "J/R",
+      "preconditions": "User уже состоит во всех разрешённых тестовых целях; полный список может шире",
+      "steps": [
+        "Открыть modal/selector",
+        "проверить empty state без выбора/submit."
+      ],
+      "expected": "Невозможно создать пустой target; если остальные реальные org существуют, не создавать в них связи ради empty fixture.",
+      "recovery": "Недостижимый truly-empty state BLOCKED или FE isolated test отдельно.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3893.md"
+    },
+    {
+      "id": "SO-3893-008",
+      "ticket": "SO-3893",
+      "title": "Permissions и scope сохранения",
+      "method": "Hermes UI+API",
+      "priority": "P0",
+      "provenance": "J/R",
+      "preconditions": "Hermes operator и no-permission user",
+      "steps": [
+        "No-permission direct action",
+        "authorised link B с roles отличными A."
+      ],
+      "expected": "Без прав отказ; authorised link не переносит и не отключает A; identity PII/password не меняются.",
+      "recovery": "No-permission не обходить service secrets.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3893.md"
+    },
+    {
+      "id": "SO-3562-001",
+      "ticket": "SO-3562",
+      "title": "Условия снятия hold и версия PR",
+      "method": "Документы/оператор",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Актуальный PR #2886/release evidence",
+      "steps": [
+        "Проверить base master, review, эпик уже выкачен/стабилен, rollback window завершён."
+      ],
+      "expected": "Все условия подтверждены перед future drop; отсутствие — ON_HOLD, не FAIL текущего эпика.",
+      "recovery": "Никакого merge/deploy.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3562.md"
+    },
+    {
+      "id": "SO-3562-002",
+      "ticket": "SO-3562",
+      "title": "Внешние readers старых колонок",
+      "method": "Операторский read-only+статический",
+      "priority": "P1",
+      "provenance": "J",
+      "preconditions": "Список ad-hoc SQL/отчётов от владельцев",
+      "steps": [
+        "Подтвердить consumers не используют legacy columns",
+        "отдельно миграции/архивы не считать runtime reader."
+      ],
+      "expected": "Есть owner sign-off, не только rg одного repo; DWH заявление из Jira отражено как source.",
+      "recovery": "Без inventory BLOCKED.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3562.md"
+    },
+    {
+      "id": "SO-3562-003",
+      "ticket": "SO-3562",
+      "title": "Будущий drop и регресс",
+      "method": "Операторские доказательства+API/UI",
+      "priority": "P0",
+      "provenance": "J",
+      "preconditions": "Только отдельный разрешённый будущий release",
+      "steps": [
+        "После выполненного оператором drop проверить schema evidence и targeted auth/Team/Hermes/audit suite."
+      ],
+      "expected": "Колонки удалены, membership индексы сохранены, функциональность не сломана; в этом плане НЕ выполнено.",
+      "recovery": "Не запускать migration из QA tests.",
+      "status": "NOT_RUN",
+      "evidence": [],
+      "file": "tickets/SO-3562.md"
+    }
+  ]
+}

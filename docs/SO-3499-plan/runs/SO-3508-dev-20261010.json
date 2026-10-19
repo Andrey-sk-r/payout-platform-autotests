@@ -1,0 +1,37 @@
+{
+  "ticket": "SO-3508",
+  "environment": "DEV",
+  "runDate": "2026-10-10",
+  "serviceApi": "hermes-service organisation-user",
+  "fixtures": [
+    {
+      "email": "MultiOrg.So3508.Dev.20261010a@example.test",
+      "userUuid": "01a1277d-917e-765b-985d-43c85e25bdc2",
+      "memberships": [
+        { "organisation": "3rd test org", "status": "active", "roles": ["payout_maker"] },
+        { "organisation": "test org 22 (paysoft)", "status": "pending", "roles": ["payout_checker"] }
+      ],
+      "purpose": "Create-existing-identity contract and pending identity-edit gate. The second membership was requested pending; an update that included identity fields was rejected before acceptance, and read-back confirms no change to PII, role or status."
+    },
+    {
+      "email": "MultiOrg.So3508.Dev.20261010b@example.test",
+      "userUuid": "01a1277e-cfb5-720f-a356-6d750b9dfc8b",
+      "memberships": [
+        { "organisation": "3rd test org", "status": "active", "roles": ["payout_maker"] },
+        { "organisation": "test org 22 (paysoft)", "status": "active", "roles": ["payout_admin"] },
+        { "organisation": "test_ap_org", "status": "active", "roles": ["payout_checker"] }
+      ],
+      "emailVerified": true,
+      "purpose": "Global PII versus membership-role routing; email-verification global-scope; duplicate-pair rejection; missing-membership update rejection; direct password-edit check. The original password was restored after the direct-password test."
+    },
+    {
+      "email": "MultiOrg.So3508.Typo.Password.20261012@example.test",
+      "userUuid": "01a12ec0-bbcb-7dd6-b810-0abb7cd9357d",
+      "memberships": [
+        { "organisation": "3rd test org", "status": "pending", "roles": ["payout_maker"] }
+      ],
+      "purpose": "SO-3508-009 negative control: a Pending identity with a password. PII update before invitation acceptance was rejected with not_allowed."
+    }
+  ],
+  "secrets": "Passwords, API key and admin email are intentionally not recorded."
+}

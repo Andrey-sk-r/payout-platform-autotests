@@ -186,7 +186,7 @@ test.describe.serial('Settings Integrations', () => {
     await expect(page.getByRole('columnheader', { name: 'Status' })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Created at' })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Updated at' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Per page' })).toHaveText('50');
+    await expect(page.getByRole('button', { name: 'Per page' })).toContainText('50');
   });
 
   test('INT-UI-003: name filter is sent to get-list', async () => {

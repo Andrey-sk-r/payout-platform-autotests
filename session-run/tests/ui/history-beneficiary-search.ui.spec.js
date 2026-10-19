@@ -186,11 +186,23 @@ async function visibleHistoryRows(page) {
   );
 }
 
-async function openHistory(page, params) {
+async function openHistory(page, params, expectedBatchNames = []) {
   const query = new URLSearchParams(params);
-  await page.goto(`/history?${query.toString()}`);
-  await expect(page.getByRole('heading', { name: 'History' }).first()).toBeVisible();
-  return visibleHistoryRows(page);
+  const url = `/history?${query.toString()}`;
+  let rows = [];
+
+  await expect.poll(async () => {
+    await page.goto(url);
+    await expect(page.getByRole('heading', { name: 'History' }).first()).toBeVisible();
+    rows = await visibleHistoryRows(page);
+    return expectedBatchNames.every((name) => rows.some((row) => row.includes(name)));
+  }, {
+    timeout: 90_000,
+    intervals: [1_000, 2_000, 5_000, 10_000],
+    message: 'freshly cancelled History batches should become searchable after indexing',
+  }).toBeTruthy();
+
+  return rows;
 }
 
 test.describe('History beneficiary search with date range', () => {
@@ -238,7 +250,7 @@ test.describe('History beneficiary search with date range', () => {
       beneficiary: fixture.displayName,
       process_date_from: fixture.historyDate,
       process_date_to: fixture.historyDate,
-    });
+    }, fixture.batchNames);
 
     expect(rows).toHaveLength(2);
     for (const batchName of fixture.batchNames) expect(rows.join('\n')).toContain(batchName);
@@ -260,7 +272,7 @@ test.describe('History beneficiary search with date range', () => {
       beneficiary: fixture.displayName,
       process_date_from: fixture.historyDate,
       process_date_to: fixture.historyDate,
-    });
+    }, fixture.batchNames);
 
     for (const batchName of fixture.batchNames) expect(rows.join('\n')).toContain(batchName);
   });

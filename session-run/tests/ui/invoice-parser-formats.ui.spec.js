@@ -108,7 +108,7 @@ test.describe('Invoice parser format contracts', () => {
     for (const fixturePath of invoiceFormatFixtures()) {
       const row = await uploadAndFind(page, uniqueUpload(fixturePath, 'INV-PARSER-VALID', testInfo));
       await expect(row.getByText('new', { exact: true })).toBeVisible();
-      await expect(row).toContainText(/R\s*[1-9]/);
+      await expect(row).toContainText(/(?:R\s*)?70[,.]88/);
       await expect(row.getByRole('button', { name: /parse failed/i })).toHaveCount(0);
     }
   });

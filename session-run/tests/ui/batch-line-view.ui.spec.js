@@ -91,17 +91,17 @@ async function login(page, request) {
     });
 }
 
-async function clickFirstVisibleButton(page, name, skipMessage) {
-  const rowsWithAction = page.getByRole('row').filter({
-    has: page.getByRole('button', { name }),
-  });
-  const button = rowsWithAction.getByRole('button', { name }).first();
+// Batch lists have no Open/Review button any more: a click on the row opens the batch.
+async function openFirstBatch(page, listPath, batchUrl) {
+  await page.goto(listPath);
+  const batchRow = page.getByRole('row').filter({ has: page.getByRole('rowheader') }).first();
   try {
-    await expect(button).toBeVisible({ timeout: 15_000 });
+    await expect(batchRow).toBeVisible({ timeout: 15_000 });
   } catch {
     return false;
   }
-  await button.click();
+  await batchRow.getByRole('rowheader').click();
+  await expect(page).toHaveURL(batchUrl, { timeout: 15_000 });
   return true;
 }
 
@@ -175,9 +175,8 @@ test.describe('Batch line view', () => {
   });
 
   test('opens line view inside draft batch', async () => {
-    await page.goto('/payouts');
-    const opened = await clickFirstVisibleButton(page, /Open/i, 'No draft/modifiable batches with Open action were found.');
-    test.skip(!opened, 'No draft/modifiable batches with Open action were found.');
+    const opened = await openFirstBatch(page, '/payouts?status=draft', /\/payouts\/[0-9a-f-]{36}/);
+    test.skip(!opened, 'No draft/modifiable batches were found.');
     await expect(page.getByRole('grid', { name: 'Payout batch draft lines' })).toBeVisible({ timeout: 30_000 });
 
     const rowText = await clickFirstLineRow(page);
@@ -185,20 +184,16 @@ test.describe('Batch line view', () => {
   });
 
   test('opens line view inside batch approval review', async () => {
-    await page.goto('/approvals');
-    const opened = await clickFirstVisibleButton(page, /Review/i, 'No batches pending approval with Review action were found.');
-    test.skip(!opened, 'No batches pending approval with Review action were found.');
-    await expect(page).toHaveURL(/\/approvals|\/payouts\/.+/);
+    const opened = await openFirstBatch(page, '/approvals', /\/approvals\/[0-9a-f-]{36}/);
+    test.skip(!opened, 'No batches pending approval were found.');
 
     const rowText = await clickFirstLineRow(page);
     await expectLineViewOpened(page, rowText);
   });
 
   test('opens line view inside historical batch', async () => {
-    await page.goto('/history');
-    const opened = await clickFirstVisibleButton(page, /Open/i, 'No historical batches with Open action were found.');
-    test.skip(!opened, 'No historical batches with Open action were found.');
-    await expect(page).toHaveURL(/\/history\/.+|\/history/);
+    const opened = await openFirstBatch(page, '/history', /\/history\/[0-9a-f-]{36}/);
+    test.skip(!opened, 'No historical batches were found.');
 
     const rowText = await clickFirstLineRow(page);
     await expectLineViewOpened(page, rowText);

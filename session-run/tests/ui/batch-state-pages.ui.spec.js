@@ -193,6 +193,9 @@ async function approve(request, token, batchUuid) {
   return body.result.batch;
 }
 
+// Always a week ahead: a date in the past would let the approved batch start at once.
+const scheduledDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
 test.describe('Batch state pages', () => {
   test.skip(process.env.PLATFORM_ENV !== 'stage', 'Batch UI state smoke coverage is currently approved only for stage/preprod2.');
   test.skip(process.env.ALLOW_MUTATING_BATCH_TESTS !== 'true', 'Set ALLOW_MUTATING_BATCH_TESTS=true to create and mutate real stage batches.');
@@ -226,7 +229,7 @@ test.describe('Batch state pages', () => {
     });
 
     const scheduled = await createBatch(request, token, 'Scheduled State', runId, {
-      scheduled_at_sast: '2026-12-18 15:30:00',
+      scheduled_at_sast: `${scheduledDate} 15:30:00`,
     });
     await addLine(request, token, scheduled.batch_uuid, destination, runId);
     await submit(request, token, scheduled.batch_uuid);
@@ -298,7 +301,7 @@ test.describe('Batch state pages', () => {
     await expect(page.getByText('RETURNED FOR EDIT', { exact: true })).toBeVisible();
     await expect(page.getByText('Codex UI test returned state').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Resend For Approval' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Edit line' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open line details' })).toBeVisible();
   });
 
   test('shows cancelled and scheduled batches in History', async () => {
@@ -306,13 +309,11 @@ test.describe('Batch state pages', () => {
     const cancelledRow = page.getByRole('row').filter({ hasText: batches.cancelled.name }).first();
     await expect(cancelledRow).toBeVisible();
     await expect(cancelledRow.getByText('cancelled', { exact: true })).toBeVisible();
-    await expect(cancelledRow.getByRole('button', { name: 'Open' })).toBeVisible();
 
     await page.goto(`/history?q=${encodeURIComponent(batches.scheduled.name)}`);
     const scheduledRow = page.getByRole('row').filter({ hasText: batches.scheduled.name }).first();
     await expect(scheduledRow).toBeVisible();
-    await expect(scheduledRow.getByText('Scheduled at 2026-12-18 15:30')).toBeVisible();
+    await expect(scheduledRow.getByText(`Scheduled at ${scheduledDate} 15:30`)).toBeVisible();
     await expect(scheduledRow.getByRole('button', { name: 'Cancel' })).toBeVisible();
-    await expect(scheduledRow.getByRole('button', { name: 'Open' })).toBeVisible();
   });
 });

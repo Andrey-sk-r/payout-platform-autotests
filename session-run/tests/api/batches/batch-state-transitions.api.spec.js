@@ -77,6 +77,9 @@ async function approveBatch(payoutApi, batchUuid) {
   return batchFrom(approveBody);
 }
 
+// Always a week ahead: a date in the past would let the approved batch start at once.
+const scheduledDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
 test.describe('Payout Platform batch API state transitions', () => {
   test.skip(process.env.PLATFORM_ENV !== 'stage', 'Batch state mutation coverage is currently approved only for stage/preprod2.');
   test.skip(optionalEnv('ALLOW_MUTATING_BATCH_TESTS') !== 'true', 'Set ALLOW_MUTATING_BATCH_TESTS=true to create and mutate real stage batches.');
@@ -119,7 +122,7 @@ test.describe('Payout Platform batch API state transitions', () => {
     const runId = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
     const destination = await approvedEftDestination(payoutApi);
     const batch = await createDraftBatch(payoutApi, runId, 'Scheduled Cancel', {
-      scheduled_at_sast: '2026-12-18 15:30:00',
+      scheduled_at_sast: `${scheduledDate} 15:30:00`,
     });
     testInfo.annotations.push({ type: 'batch_uuid', description: batch.batch_uuid });
 
@@ -127,7 +130,7 @@ test.describe('Payout Platform batch API state transitions', () => {
 
     const approved = await approveBatch(payoutApi, batch.batch_uuid);
     expect(approved.status).toBe('approved');
-    expect(approved.scheduled_at_sast).toBe('2026-12-18 15:30:00');
+    expect(approved.scheduled_at_sast).toBe(`${scheduledDate} 15:30:00`);
 
     const scheduledCancelBody = await expectOkJson(await payoutApi.cancelScheduledBatch({
       batch_uuid: batch.batch_uuid,

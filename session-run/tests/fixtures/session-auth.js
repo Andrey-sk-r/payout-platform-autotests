@@ -31,6 +31,34 @@ function writeSessionTokens({ accessToken, refreshToken }) {
   fs.writeFileSync(statePath, JSON.stringify(state), 'utf8');
 }
 
+// Refresh tokens are single-use and every full page load spends one. Leaving a page before the app
+// has stored the new token loses the session for all following tests, so a load is complete only
+// when the token is stored (or the app has shown the login page).
+function waitForSessionAfterLoad(page) {
+  for (const method of ['goto', 'reload']) {
+    const load = page[method].bind(page);
+    page[method] = async (...args) => {
+      const refreshed = page.waitForResponse(
+        (response) => response.url().endsWith('/v1/payout-platform/auth/refresh-token')
+          && response.request().method() === 'POST',
+        { timeout: 15_000 },
+      ).catch(() => null);
+      const result = await load(...args);
+      const hasSession = await page.evaluate(() => Boolean(localStorage.getItem('pp.tokens'))).catch(() => false);
+      const response = hasSession ? await refreshed : null;
+      if (response?.ok()) {
+        const refreshToken = (await response.json()).result.refresh_token;
+        await page.waitForFunction(
+          (token) => (localStorage.getItem('pp.tokens') || '').includes(token),
+          refreshToken,
+          { timeout: 10_000 },
+        );
+      }
+      return result;
+    };
+  }
+}
+
 async function getSessionPage(browser) {
   if (!sharedContext) {
     sharedContext = await browser.newContext({ storageState: statePath });
@@ -49,6 +77,7 @@ async function getSessionPage(browser) {
   }
   if (!sharedPage || sharedPage.isClosed()) {
     sharedPage = await sharedContext.newPage();
+    waitForSessionAfterLoad(sharedPage);
   }
   return sharedPage;
 }

@@ -115,28 +115,26 @@ function entityUuid(entity, name) {
   return entity?.[`${name}_uuid`] || entity?.uuid;
 }
 
-function isoDate(value) {
-  const date = new Date(value);
-  expect(Number.isNaN(date.getTime()), `valid history date from ${value}`).toBeFalsy();
-  return date.toISOString().slice(0, 10);
-}
-
 function previousIsoDate(dateText) {
   const date = new Date(`${dateText}T12:00:00Z`);
   date.setUTCDate(date.getUTCDate() - 1);
   return date.toISOString().slice(0, 10);
 }
 
+// History filters by process date. A batch gets one when it is approved with a schedule and keeps it
+// after the schedule is cancelled, so the fixture has a process date and pays nothing out.
 async function createHistoryFixture(request, accessToken, generated) {
   const suffix = Date.now();
   const { displayName, beneficiaryUuid, destinationUuid } = generated;
 
-  const batches = [];
+  const batchNames = [];
+  const processDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   for (const index of [1, 2]) {
     const name = `Codex History Range ${index} ${suffix}`;
     const createBody = await apiJson(request, accessToken, 'post', '/v1/payout-platform/batch/create', {
       name,
       client_batch_reference: `CODEX-HISTORY-${index}-${suffix}`,
+      scheduled_at_sast: `${processDate} 15:30:00`,
     });
     const createdBatch = resultEntity(createBody, 'batch');
     const batchUuid = entityUuid(createdBatch, 'batch');
@@ -145,7 +143,7 @@ async function createHistoryFixture(request, accessToken, generated) {
     await apiJson(request, accessToken, 'post', '/v1/payout-platform/batch/draft-line/add', {
       batch_uuid: batchUuid,
       destination_uuid: destinationUuid,
-      amount: `${10 * index}.00`,
+      amount: `${50 * index}.00`,
       reference: `History range ${index} ${suffix}`,
       internal_reference: `CODEX-HISTORY-${index}-${suffix}`,
     });
@@ -153,26 +151,29 @@ async function createHistoryFixture(request, accessToken, generated) {
       batch_uuid: batchUuid,
       force_submit: true,
     });
-    const cancelBody = await apiJson(request, accessToken, 'post', '/v1/payout-platform/batch/status/cancel', {
+    await apiJson(request, accessToken, 'post', '/v1/payout-platform/batch/otp/request', { batch_uuid: batchUuid });
+    await apiJson(request, accessToken, 'post', '/v1/payout-platform/batch/approve', {
       batch_uuid: batchUuid,
-      reason: `History range fixture ${suffix}`,
+      email_otp: process.env.PLATFORM_EMAIL_OTP,
+      phone_otp: process.env.PLATFORM_APPROVAL_PHONE_OTP,
+      force_approve: true,
     });
-    batches.push({ name, batch: resultEntity(cancelBody, 'batch') });
+    for (const action of ['scheduled-cancel', 'cancel']) {
+      await apiJson(request, accessToken, 'post', `/v1/payout-platform/batch/status/${action}`, {
+        batch_uuid: batchUuid,
+        reason: `History range fixture ${suffix}`,
+      });
+    }
+    batchNames.push(name);
   }
-
-  const updatedValue = batches[0].batch.updated_at
-    || batches[0].batch.updated_date
-    || batches[0].batch.modified_at
-    || batches[0].batch.created_at;
-  const historyDate = isoDate(updatedValue);
 
   return {
     beneficiaryUuid,
     destinationUuid,
     displayName,
-    batchNames: batches.map(({ name }) => name),
-    historyDate,
-    emptyDate: previousIsoDate(historyDate),
+    batchNames,
+    historyDate: processDate,
+    emptyDate: previousIsoDate(processDate),
   };
 }
 
@@ -233,7 +234,7 @@ test.describe('History beneficiary search with date range', () => {
     await fs.rm(historyBeneficiaryPath, { force: true });
   });
 
-  test('filters created history batches by beneficiary and their actual updated date', async () => {
+  test('filters created history batches by beneficiary and their process date', async () => {
     const rows = await openHistory(page, {
       beneficiary: fixture.displayName,
       process_date_from: fixture.historyDate,
@@ -244,7 +245,7 @@ test.describe('History beneficiary search with date range', () => {
     for (const batchName of fixture.batchNames) expect(rows.join('\n')).toContain(batchName);
   });
 
-  test('shows empty state for the created beneficiary outside its actual updated date', async () => {
+  test('shows empty state for the created beneficiary outside its process date', async () => {
     const rows = await openHistory(page, {
       beneficiary: fixture.displayName,
       process_date_from: fixture.emptyDate,
@@ -255,7 +256,7 @@ test.describe('History beneficiary search with date range', () => {
     expect(rows[0]).toContain('No history batches found');
   });
 
-  test('includes created rows when the actual updated date is both range boundaries', async () => {
+  test('includes created rows when the process date is both range boundaries', async () => {
     const rows = await openHistory(page, {
       beneficiary: fixture.displayName,
       process_date_from: fixture.historyDate,

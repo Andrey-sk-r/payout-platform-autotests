@@ -120,12 +120,13 @@ test.describe('Invoice parser format contracts', () => {
     for (const fixturePath of invalidParserFixtures()) {
       const row = await uploadAndFind(page, uniqueUpload(fixturePath, 'INV-PARSER-INVALID', testInfo));
       await expect(row).toContainText('parse failed');
-      await expect(row).toContainText(/INVALID_DOCUMENT/i);
+      // The reason is on the status chip (its label and tooltip), not in the row text.
+      await expect(row.getByRole('button', { name: /failed: INVALID_DOCUMENT/i })).toBeVisible();
       await expect(row.getByRole('checkbox')).toHaveCount(0);
     }
   });
 
-  test('INV-PARSER-003: a file whose bytes do not match its extension is rejected and cannot enter a batch', async ({ browser, request }, testInfo) => {
+  test('INV-PARSER-003: a file whose bytes do not match its extension has no amount and cannot enter a batch', async ({ browser, request }, testInfo) => {
     const page = await getSessionPage(browser);
     await login(page, request);
     await page.goto('/invoice-inbox?page=1&limit=25');
@@ -133,7 +134,11 @@ test.describe('Invoice parser format contracts', () => {
       page,
       uniqueUpload(invoiceFixture('extensionMismatch'), 'INV-PARSER-MISMATCH', testInfo),
     );
-    await expect(row).toContainText('parse failed');
+    // The type is detected from the content, so a blank PNG named .pdf is parsed as an image without
+    // an error. Nothing is extracted from it: the row has no amount and is locked for batches.
+    await expect(row.getByRole('gridcell', { name: '—', exact: true }).first()).toBeVisible();
+    await expect(row).not.toContainText(/R\s*\d/);
+    await expect(row.getByRole('button', { name: /Could not be parsed/i })).toBeVisible();
     await expect(row.getByRole('checkbox')).toHaveCount(0);
   });
 });

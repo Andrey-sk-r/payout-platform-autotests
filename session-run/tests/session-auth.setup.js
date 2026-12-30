@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { tokenPath } = require('./fixtures/session-auth');
+const { resolveOtp } = require('../src/config/otp');
 
 const statePath = path.resolve(__dirname, '..', '.auth', 'session-state.json');
 
@@ -54,7 +55,7 @@ test('create one reusable authenticated session', async ({ page, request }) => {
       data: {
         email: process.env.PLATFORM_USER_EMAIL,
         temp_token: tempToken,
-        otp_code: process.env.PLATFORM_EMAIL_OTP,
+        otp_code: resolveOtp(process.env.PLATFORM_EMAIL_OTP),
       },
       timeout: 45_000,
     },

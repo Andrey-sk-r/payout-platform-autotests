@@ -12,6 +12,8 @@
     "test:api:dev": "node scripts/run-tests.js dev --project=api",
     "test:api:test": "node scripts/run-tests.js test --project=api",
     "test:api:stage": "node scripts/run-tests.js stage --project=api",
+    "test:lightweight": "playwright test -c playwright.session.config.js",
+    "test:lightweight:cards": "playwright test -c playwright.session.config.js --project=api employee-cards",
     "test:ui:dev": "node scripts/run-tests.js dev --project=chromium",
     "test:ui:test": "node scripts/run-tests.js test --project=chromium",
     "test:ui:stage": "node scripts/run-tests.js stage --project=chromium",

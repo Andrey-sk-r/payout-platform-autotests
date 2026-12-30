@@ -1,6 +1,7 @@
 const { test, expect } = require('../../fixtures/payout-api-fixture');
 const { chromium } = require('@playwright/test');
 const { optionalEnv } = require('../../../src/config/env');
+const { releaseCardStopBlockInHermes } = require('../../../src/api/hermes-card-admin');
 const fs = require('fs');
 const path = require('path');
 const {
@@ -15,6 +16,10 @@ const {
 
 const platformEnv = process.env.PLATFORM_ENV || 'dev';
 const isDev = platformEnv === 'dev';
+const isStage = platformEnv === 'stage';
+// Stage works with the real Paymentology sandbox: it accepts only issued card numbers, each one once.
+const stageCardNumbers = optionalEnv('STAGE_CARD_NUMBERS').split(',').map((value) => value.trim()).filter(Boolean);
+const allocatedCardNumber = optionalEnv('EMPLOYEE_ALLOCATED_CARD_NUMBER');
 const passportFixtureDir = optionalEnv(
   'EMPLOYEE_CARD_PASSPORT_FIXTURE_DIR',
   path.join(process.cwd(), 'test-results', 'generated-card-passports'),
@@ -30,6 +35,11 @@ const allocatedCardCustomerUuidB = optionalEnv('EMPLOYEE_ALLOCATED_CARD_CUSTOMER
 
 function testIf(condition) {
   return condition ? test : test.skip;
+}
+
+// Random card numbers work only with the provider mock. Stage has its own versions of these tests below.
+function mockTestIf(condition) {
+  return isStage ? () => {} : testIf(condition);
 }
 
 async function clickVisibleText(page, text) {
@@ -177,7 +187,7 @@ async function activateEmployeeCardWhenReady(payoutApi, { customerUuid, cardUuid
       return lastResponse;
     }
 
-    if (lastBody?.error?.code !== 'activate_card' || !String(lastBody?.error?.detail || '').includes('card_not_found')) {
+    if (!['activate_card', 'provider_error'].includes(lastBody?.error?.code) || !String(lastBody?.error?.detail || '').includes('card_not_found')) {
       expect(lastResponse, `activate card: ${JSON.stringify(lastBody)}`).toBeOK();
     }
 
@@ -243,7 +253,7 @@ async function createVerifiedEmployeeFromPassportFixture(payoutApi) {
 }
 
 test.describe('Employee Cards / Card lifecycle API', () => {
-  testIf(isDev)('EC-CARD-DEV-001: creates verified employee and allocates/activates card with random dev tokens', async ({ payoutApi }) => {
+  mockTestIf(isDev)('EC-CARD-DEV-001: creates verified employee and allocates/activates card with random dev tokens', async ({ payoutApi }) => {
     test.setTimeout(120_000);
 
     const customerUuid = await createVerifiedEmployeeFromPassportFixture(payoutApi);
@@ -278,7 +288,7 @@ test.describe('Employee Cards / Card lifecycle API', () => {
     );
   });
 
-  testIf(verifiedNoCardUuid)('EC-CARD-ALLOC-001 EC-DT-CARD-003: allocates card for prepared verified employee without card', async ({ payoutApi }) => {
+  mockTestIf(verifiedNoCardUuid)('EC-CARD-ALLOC-001 EC-DT-CARD-003: allocates card for prepared verified employee without card', async ({ payoutApi }) => {
     const response = await payoutApi.allocateEmployeeCard({
       customerUuid: verifiedNoCardUuid,
       token: uniqueTrackingId(),
@@ -297,7 +307,7 @@ test.describe('Employee Cards / Card lifecycle API', () => {
     expect(response.ok()).toBeFalsy();
   });
 
-  testIf(allocatedCardCustomerUuid)('EC-CARD-ACT-001 EC-DT-CARD-004: activates prepared allocated card', async ({ payoutApi }) => {
+  mockTestIf(allocatedCardCustomerUuid)('EC-CARD-ACT-001 EC-DT-CARD-004: activates prepared allocated card', async ({ payoutApi }) => {
     const cardUuid = await employeeCardUuid(payoutApi, allocatedCardCustomerUuid);
 
     const response = await payoutApi.activateEmployeeCard({
@@ -310,7 +320,7 @@ test.describe('Employee Cards / Card lifecycle API', () => {
     expect(JSON.stringify(await response.json()).toLowerCase()).toContain('active');
   });
 
-  testIf(allocatedCardCustomerUuid)('EC-CARD-ACT-002: rejects empty activation token', async ({ payoutApi }) => {
+  mockTestIf(allocatedCardCustomerUuid)('EC-CARD-ACT-002: rejects empty activation token', async ({ payoutApi }) => {
     const cardUuid = await employeeCardUuid(payoutApi, allocatedCardCustomerUuid);
 
     const response = await payoutApi.activateEmployeeCard({
@@ -322,7 +332,7 @@ test.describe('Employee Cards / Card lifecycle API', () => {
     expect(response.ok()).toBeFalsy();
   });
 
-  testIf(allowMutatingCardTests && activeCardCustomerUuid)('EC-CARD-BLOCK-001 EC-DT-CARD-006: blocks prepared active card with supported block status', async ({ payoutApi }) => {
+  mockTestIf(allowMutatingCardTests && activeCardCustomerUuid)('EC-CARD-BLOCK-001 EC-DT-CARD-006: blocks prepared active card with supported block status', async ({ payoutApi }) => {
     const blockStatus = optionalEnv('EMPLOYEE_CARD_BLOCK_STATUS', 'stop');
     const cardUuid = await employeeCardUuid(payoutApi, activeCardCustomerUuid);
 
@@ -347,7 +357,7 @@ test.describe('Employee Cards / Card lifecycle API', () => {
     expect(response.ok()).toBeFalsy();
   });
 
-  testIf(!isDev && allowMutatingCardTests && verifiedNoCardUuidA && verifiedNoCardUuidB)('EC-DT-UNIQ-001 EC-CARD-ALLOC-003: duplicate tracking ID is rejected for second employee', async ({ payoutApi }) => {
+  mockTestIf(!isDev && allowMutatingCardTests && verifiedNoCardUuidA && verifiedNoCardUuidB)('EC-DT-UNIQ-001 EC-CARD-ALLOC-003: duplicate tracking ID is rejected for second employee', async ({ payoutApi }) => {
     const duplicateTrackingId = uniqueTrackingId();
 
     const first = await payoutApi.allocateEmployeeCard({ customerUuid: verifiedNoCardUuidA, token: duplicateTrackingId });
@@ -357,7 +367,7 @@ test.describe('Employee Cards / Card lifecycle API', () => {
     expect(second.ok()).toBeFalsy();
   });
 
-  testIf(!isDev && allowMutatingCardTests && allocatedCardCustomerUuidA && allocatedCardCustomerUuidB)('EC-DT-UNIQ-002 EC-CARD-ACT-003: duplicate activation token is rejected for second card', async ({ payoutApi }) => {
+  mockTestIf(!isDev && allowMutatingCardTests && allocatedCardCustomerUuidA && allocatedCardCustomerUuidB)('EC-DT-UNIQ-002 EC-CARD-ACT-003: duplicate activation token is rejected for second card', async ({ payoutApi }) => {
     const duplicateActivationToken = uniqueActivationToken();
 
     const cardA = await employeeCardUuid(payoutApi, allocatedCardCustomerUuidA);
@@ -376,5 +386,110 @@ test.describe('Employee Cards / Card lifecycle API', () => {
       token: duplicateActivationToken,
     });
     expect(second.ok()).toBeFalsy();
+  });
+});
+
+(isStage ? test.describe : () => {})('Employee Cards / Card lifecycle API on stage', () => {
+  async function expectError(response, { code, subCode, detail, field }) {
+    const body = await response.json();
+    expect(response.status(), JSON.stringify(body)).toBe(400);
+    expect(body.error.code).toBe(code);
+    if (subCode) expect(body.error.sub_code).toBe(subCode);
+    if (detail) expect(body.error.detail).toContain(detail);
+    if (field) expect(body.error.field).toBe(field);
+  }
+
+  async function expectNoCard(payoutApi, customerUuid) {
+    const employee = await getEmployee(payoutApi, customerUuid);
+    expect(cardUuidFromEmployee(employee), 'employee still has no card').toBeFalsy();
+  }
+
+  test('EC-CARD-STAGE-FLOW-001: allocates and activates an issued card for a new verified employee', async ({ payoutApi }) => {
+    test.skip(!stageCardNumbers.length, 'STAGE_CARD_NUMBERS is empty: every run needs one unused card number');
+    test.setTimeout(240_000);
+
+    const customerUuid = await createVerifiedEmployeeFromPassportFixture(payoutApi);
+    let token;
+    for (const number of stageCardNumbers) {
+      const allocate = await payoutApi.allocateEmployeeCard({ customerUuid, token: number });
+      if (allocate.ok()) {
+        token = number;
+        break;
+      }
+      await expectError(allocate, { code: 'allocate_card', subCode: 'already_allocated' });
+    }
+    test.skip(!token, 'All STAGE_CARD_NUMBERS are already used: add new card numbers');
+
+    const allocated = await waitForEmployee(
+      payoutApi,
+      customerUuid,
+      (employee) => employee?.card?.status === 'allocated',
+      `employee ${customerUuid} has allocated card`,
+    );
+    await activateEmployeeCardWhenReady(payoutApi, { customerUuid, cardUuid: cardUuidFromEmployee(allocated), token });
+    await waitForEmployee(
+      payoutApi,
+      customerUuid,
+      (employee) => employee?.card?.status === 'active',
+      `employee ${customerUuid} card becomes active`,
+    );
+  });
+
+  testIf(verifiedNoCardUuid)('EC-CARD-STAGE-ALLOC-002: rejects a card number unknown to the provider', async ({ payoutApi }) => {
+    const response = await payoutApi.allocateEmployeeCard({ customerUuid: verifiedNoCardUuid, token: uniqueTrackingId() });
+    await expectError(response, { code: 'provider_error', detail: 'Invalid card number' });
+    await expectNoCard(payoutApi, verifiedNoCardUuid);
+  });
+
+  testIf(verifiedNoCardUuid && allocatedCardNumber)('EC-CARD-STAGE-ALLOC-003: rejects a card number allocated to another employee', async ({ payoutApi }) => {
+    const response = await payoutApi.allocateEmployeeCard({ customerUuid: verifiedNoCardUuid, token: allocatedCardNumber });
+    await expectError(response, { code: 'allocate_card', subCode: 'already_allocated' });
+    await expectNoCard(payoutApi, verifiedNoCardUuid);
+  });
+
+  testIf(activeCardCustomerUuid)('EC-CARD-STAGE-ACT-002: rejects an empty activation token', async ({ payoutApi }) => {
+    const cardUuid = await employeeCardUuid(payoutApi, activeCardCustomerUuid);
+    const response = await payoutApi.activateEmployeeCard({ customerUuid: activeCardCustomerUuid, cardUuid, token: '' });
+    await expectError(response, { code: 'should_not_be_empty', field: 'token' });
+  });
+
+  testIf(allowMutatingCardTests && activeCardCustomerUuid)('EC-CARD-STAGE-BLOCK-001: blocks an active card and gets it back after the block is released in Hermes', async ({ payoutApi }) => {
+    test.setTimeout(150_000);
+
+    // A previous run could stop between the block and the release.
+    const before = await getEmployee(payoutApi, activeCardCustomerUuid);
+    const leftover = before.blocked_cards?.find((card) => card.status === 'stop');
+    if (!before.card && leftover) {
+      await releaseCardStopBlockInHermes({ customerUuid: activeCardCustomerUuid, cardUuid: leftover.card_uuid });
+    }
+    const active = await waitForEmployee(
+      payoutApi,
+      activeCardCustomerUuid,
+      (employee) => employee?.card?.status === 'active',
+      'prepared card is active before the test',
+    );
+    const cardUuid = cardUuidFromEmployee(active);
+
+    const block = await payoutApi.blockEmployeeCard({ customerUuid: activeCardCustomerUuid, cardUuid, status: 'stop' });
+    try {
+      await expect(block, 'block card').toBeOK();
+      const blocked = await getEmployee(payoutApi, activeCardCustomerUuid);
+      expect(blocked.card).toBeNull();
+      expect(blocked.is_all_cards_blocked).toBe(true);
+      const card = blocked.blocked_cards.find((item) => item.card_uuid === cardUuid);
+      expect(card).toMatchObject({ status: 'stop', block_reason: 'stop' });
+      expect(card.blocked_at).toBeTruthy();
+    } finally {
+      if (block.ok()) await releaseCardStopBlockInHermes({ customerUuid: activeCardCustomerUuid, cardUuid });
+    }
+
+    const restored = await waitForEmployee(
+      payoutApi,
+      activeCardCustomerUuid,
+      (employee) => employee?.card?.status === 'active',
+      'card is active again after the release',
+    );
+    expect(cardUuidFromEmployee(restored)).toBe(cardUuid);
+    expect(restored.is_all_cards_blocked).toBe(false);
   });
 });

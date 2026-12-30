@@ -76,3 +76,13 @@ Destructive card tests are disabled by default. Enable them only for disposable 
 ```powershell
 ALLOW_MUTATING_CARD_TESTS=true
 ```
+
+### Stage Lightweight
+
+`npm run test:lightweight` runs the whole suite in one session, Employee Cards included; `npm run test:lightweight:cards` runs only the cards.
+
+Card tests on stage use `EMPLOYEE_VERIFIED_NO_CARD_UUID`, `EMPLOYEE_ACTIVE_CARD_CUSTOMER_UUID`, `EMPLOYEE_ALLOCATED_CARD_NUMBER` and `HERMES_*` from `.env.stage`. The block test needs `ALLOW_MUTATING_CARD_TESTS=true`; it releases the block in Hermes, so the same card is reused in every run.
+
+`EC-CARD-STAGE-FLOW-001` (allocate and activate) spends one card number from `STAGE_CARD_NUMBERS` per run. When the numbers run out, the test is skipped with a message.
+
+If the OTP of an environment changes over time, put a git-ignored `.env.otp.js` next to `.env.stage`; it exports `(envValue) => otp`.

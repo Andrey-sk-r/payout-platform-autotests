@@ -43,7 +43,6 @@ module.exports = defineConfig({
       name: 'api',
       dependencies: ['session-setup'],
       testMatch: /.*\.api\.spec\.js/,
-      testIgnore: /employee-cards/,
       use: {
         baseURL: process.env.PLATFORM_API_BASE_URL,
       },

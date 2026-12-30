@@ -1,8 +1,11 @@
 const { defineConfig, devices } = require('@playwright/test');
 const path = require('node:path');
 const dotenv = require('dotenv');
+const { resolveOtp } = require('./src/config/otp');
 
 dotenv.config({ path: path.resolve(__dirname, '.env.stage') });
+// Login and batch approval both read this value, so it is resolved once for all tests.
+process.env.PLATFORM_EMAIL_OTP = resolveOtp(process.env.PLATFORM_EMAIL_OTP || '');
 
 const statePath = path.resolve(__dirname, '.auth', 'session-state.json');
 

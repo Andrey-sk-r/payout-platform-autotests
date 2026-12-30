@@ -46,7 +46,7 @@ function disposableUserPayload(suffix, overrides = {}) {
   return {
     first_name: firstNames[index],
     last_name: lastNames[index],
-    email: `stage.team.${suffix}@email.com`,
+    email: `stage.team.${suffix}@example.com`,
     phone: `278${phoneSuffix}`,
     roles: [makerRole],
     ...overrides,
@@ -144,10 +144,7 @@ test.describe('Payout Platform settings team API', () => {
   test('TEAM-MUT-001: invite, update, resend invite, disable, enable, and disable disposable user', async ({ payoutApi }) => {
     const suffix = Date.now();
     const original = disposableUserPayload(suffix);
-    const updated = disposableUserPayload(suffix, {
-      first_name: `${original.first_name} Updated`,
-      roles: [checkerRole],
-    });
+    // SO-3600: pending members allow roles to change, not the global personal identity.
     let userUuid;
 
     try {
@@ -160,15 +157,20 @@ test.describe('Payout Platform settings team API', () => {
       expect(invited.status, 'newly invited user status').toBe('pending');
       expect(invited.roles).toContain(makerRole);
 
-      const updateResponse = await payoutApi.updateOrgUser({
-        user_uuid: userUuid,
-        ...updated,
-      });
-      await expect(updateResponse, 'update disposable org user').toBeOK();
+      expect(invited.invitation_accepted).toBe(false);
+      for (const field of ['first_name', 'last_name', 'phone', 'last_login_at', 'email_verified_at']) {
+        expect(invited[field] || '', field + ' must be masked').toBe('');
+      }
+      const blocked = await payoutApi.updateOrgUser({ user_uuid: userUuid, first_name: 'Changed', roles: [makerRole] });
+      expect(blocked.status()).toBe(400);
+      expect((await blocked.json()).error.code).toBe('not_allowed');
 
-      const updatedUser = await findOrgUserByEmail(payoutApi, updated.email);
-      expect(updatedUser, 'updated user must stay findable by email').toBeTruthy();
-      expect(updatedUser.first_name).toBe(updated.first_name);
+      const updateResponse = await payoutApi.updateOrgUser({ user_uuid: userUuid, roles: [checkerRole] });
+      await expect(updateResponse, 'update roles only').toBeOK();
+      const updatedUser = await findOrgUserByEmail(payoutApi, original.email);
+      expect(updatedUser, 'updated member remains findable by original email').toBeTruthy();
+      expect(updatedUser.invitation_accepted).toBe(false);
+      expect(updatedUser.first_name || '').toBe('');
       expect(updatedUser.roles).toContain(checkerRole);
 
       const resendResponse = await payoutApi.resendOrgUserInvite({ user_uuid: userUuid });

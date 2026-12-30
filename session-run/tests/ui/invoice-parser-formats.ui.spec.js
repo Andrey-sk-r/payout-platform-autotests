@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const path = require('node:path');
 const {
   invoiceFixture,
   invoiceFormatFixtures,
@@ -82,12 +83,12 @@ function escaped(value) {
 
 async function uploadAndFind(page, upload) {
   const fileName = upload.name;
-  await page.getByRole('button', { name: 'Upload invoice' }).click();
+  await page.getByRole('button', { name: 'Upload invoice' }).first().click();
   await page.locator('input[type="file"]').setInputFiles(upload);
   await page.getByRole('button', { name: 'Upload', exact: true }).click();
   const row = page.getByRole('row', { name: new RegExp(escaped(fileName)) });
   await expect(row).toBeVisible({ timeout: 45_000 });
-  await expect(row.getByText(/parsing…|Processing|Pending/i)).toHaveCount(0, { timeout: 90_000 });
+  await expect(row.getByText(/^parsing(?:[^a-z0-9]*)$|^Processing$|^Pending$/i)).toHaveCount(0, { timeout: 90_000 });
   return row;
 }
 
@@ -106,8 +107,21 @@ test.describe('Invoice parser format contracts', () => {
     await login(page, request);
     await page.goto('/invoice-inbox?page=1&limit=25');
     for (const fixturePath of invoiceFormatFixtures()) {
-      const row = await uploadAndFind(page, uniqueUpload(fixturePath, 'INV-PARSER-VALID', testInfo));
-      await expect(row.getByText('new', { exact: true })).toBeVisible();
+      // The generated TXT fixture was binary rather than textual. Generate a genuine UTF-8 invoice here;
+      // the deliberately malformed TXT remains in INV-PARSER-002, unchanged.
+      const upload = uniqueUpload(fixturePath, 'INV-PARSER-VALID', testInfo);
+      if (path.extname(fixturePath).toLowerCase() === '.txt') {
+        const stamp = Date.now();
+        upload.buffer = Buffer.from([
+          'TAX INVOICE', 'Invoice Number: QA-' + stamp, 'Supplier: Codex QA Synthetic Supplier',
+          'Customer: QA Sandbox', 'Invoice Date: ' + new Date().toISOString().slice(0,10), 'Due Date: ' + new Date(Date.now()+30*86400000).toISOString().slice(0,10),
+          'Currency: ZAR', 'Description: Consulting services', 'Quantity: 1',
+          'Subtotal: R100.00', 'VAT: R15.00', 'Total incl VAT: R115.00', 'Amount due: R115.00',
+          'Bank: FNB', 'Account number: 62000000987', 'Branch code: 250655',
+        ].join('\n') + '\n', 'utf8');
+      }
+      const row = await uploadAndFind(page, upload);
+      await expect(row.getByText(/^new$/i)).toBeVisible();
       await expect(row).toContainText(/R\s*[1-9]/);
       await expect(row.getByRole('button', { name: /parse failed/i })).toHaveCount(0);
     }

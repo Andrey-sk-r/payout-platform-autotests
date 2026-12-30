@@ -3,7 +3,10 @@ const { optionalEnv } = require('../../../src/config/env');
 
 const malformedUuid = 'not-a-uuid';
 const nonExistentUuid = '00000000-0000-4000-8000-000000000000';
-const sampleValidProviderCode = 'payroll';
+const sampleValidProviderCode = 'simplepay';
+// SO-5029: SimplePay company IDs are canonical positive int64 decimal strings.
+// A unique numeric ID is sufficient for credential storage tests; never call the payroll provider with the synthetic key.
+function disposableSimplePayClientId(suffix) { return String(suffix); }
 const longValue = 'x'.repeat(501);
 
 const protectedRoutes = [
@@ -77,7 +80,7 @@ test.describe('Payout Platform provider credential API', () => {
     const suffix = Date.now();
     const providerCode = await disposableProviderCode(payoutApi);
     const name = `QA Filterable Provider Credential ${suffix}`;
-    const clientId = `qa-filter-client-${suffix}`;
+    const clientId = disposableSimplePayClientId(suffix);
     let uuid;
 
     expect(providerCode, 'An existing provider_code is required for the list filter test').toBeTruthy();
@@ -123,8 +126,16 @@ test.describe('Payout Platform provider credential API', () => {
     expect(Array.isArray(list)).toBeTruthy();
   });
 
+  test('PC-LIST-004: SO-3696 accepts 101 and the maximum limit 1000', async ({ payoutApi }) => {
+    for (const limit of [101, 1000]) {
+      const body = await payoutApi.listProviderCredentials({ limit, offset: 0 });
+      expect(body.result.list).toBeInstanceOf(Array);
+      expect(body.result.list.length).toBeLessThanOrEqual(limit);
+    }
+  });
+
   for (const testCase of [
-    { id: '002', title: 'limit above maximum', params: { limit: 101 } },
+    { id: '002', title: 'limit above maximum', params: { limit: 1001 } },
     { id: '003', title: 'negative offset', params: { offset: -1 } },
   ]) {
     test(`PC-LIST-NEG-${testCase.id}: get-list rejects ${testCase.title}`, async ({ payoutApi }) => {
@@ -135,6 +146,15 @@ test.describe('Payout Platform provider credential API', () => {
       await expectNonOk(response, `get-list must reject ${testCase.title}`);
     });
   }
+
+  test('PC-CREATE-NEG-008: SO-5029 rejects non-numeric SimplePay client ID', async ({ payoutApi }) => {
+    const response = await payoutApi.createProviderCredential({
+      name: 'QA SO5029 invalid client ID ' + Date.now(), provider_code: 'simplepay',
+      client_id: 'G118755', api_key: 'qa-invalid-client', is_active: false,
+    });
+    expect(response.status()).toBe(400);
+    expect((await response.json()).error).toMatchObject({ code: 'invalid_value', field: 'client_id' });
+  });
 
   test('PC-GET-001: get-by-uuid returns a provider credential from the list', async ({ payoutApi }) => {
     const listBody = await payoutApi.listProviderCredentials();
@@ -179,12 +199,12 @@ test.describe('Payout Platform provider credential API', () => {
     {
       id: '002',
       title: 'missing name',
-      data: { provider_code: sampleValidProviderCode, client_id: 'qa-client', api_key: 'qa-api-key' },
+      data: { provider_code: sampleValidProviderCode, client_id: '123456789', api_key: 'qa-api-key' },
     },
     {
       id: '003',
       title: 'missing provider_code',
-      data: { name: 'QA invalid provider credential', client_id: 'qa-client', api_key: 'qa-api-key' },
+      data: { name: 'QA invalid provider credential', client_id: '123456789', api_key: 'qa-api-key' },
     },
     {
       id: '004',
@@ -194,12 +214,12 @@ test.describe('Payout Platform provider credential API', () => {
     {
       id: '005',
       title: 'missing api_key',
-      data: { name: 'QA invalid provider credential', provider_code: sampleValidProviderCode, client_id: 'qa-client' },
+      data: { name: 'QA invalid provider credential', provider_code: sampleValidProviderCode, client_id: '123456789' },
     },
     {
       id: '006',
       title: 'unknown provider_code equivalence class',
-      data: { name: 'QA invalid provider credential', provider_code: `unknown-provider-${Date.now()}`, client_id: 'qa-client', api_key: 'qa-api-key' },
+      data: { name: 'QA invalid provider credential', provider_code: `unknown-provider-${Date.now()}`, client_id: '123456789', api_key: 'qa-api-key' },
     },
     {
       id: '007',
@@ -226,7 +246,7 @@ test.describe('Payout Platform provider credential API', () => {
     const response = await payoutApi.updateProviderCredential({
       uuid: malformedUuid,
       name: 'QA malformed uuid',
-      client_id: 'qa-client',
+      client_id: '123456789',
     });
 
     await expectNonOk(response, 'update must reject malformed UUID');
@@ -236,7 +256,7 @@ test.describe('Payout Platform provider credential API', () => {
     const response = await payoutApi.updateProviderCredential({
       uuid: nonExistentUuid,
       name: 'QA non-existent uuid',
-      client_id: 'qa-client',
+      client_id: '123456789',
     });
 
     await expectNonOk(response, 'update must reject non-existent UUID');
@@ -339,7 +359,8 @@ test.describe('Payout Platform provider credential API', () => {
   test('PC-CRUD-001: create, get, update, update-active, update-apikey, and delete disposable provider credential', async ({ payoutApi }) => {
     const suffix = Date.now();
     const providerCode = await disposableProviderCode(payoutApi);
-    const clientId = optionalEnv('PROVIDER_CREDENTIAL_CLIENT_ID', `qa-client-${suffix}`);
+    const clientId = optionalEnv('PROVIDER_CREDENTIAL_CLIENT_ID', disposableSimplePayClientId(suffix));
+    const updatedClientId = String(BigInt(clientId) + 1n);
     const apiKey = optionalEnv('PROVIDER_CREDENTIAL_API_KEY', `qa-api-key-${suffix}`);
     let uuid;
     let deleted = false;
@@ -366,7 +387,7 @@ test.describe('Payout Platform provider credential API', () => {
       const updateResponse = await payoutApi.updateProviderCredential({
         uuid,
         name: `QA Disposable Provider Credential Updated ${suffix}`,
-        client_id: `${clientId}-updated`,
+        client_id: updatedClientId,
       });
       await expect(updateResponse, 'update provider credential').toBeOK();
 

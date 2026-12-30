@@ -9,8 +9,6 @@ function credentialUuid(credential) {
   return credential?.uuid || credential?.provider_credential_uuid;
 }
 
-const simplePayResourceName = process.env.SIMPLEPAY_RESOURCE_NAME || 'SP original';
-
 function payRunsFrom(body) {
   return body?.result?.pay_run_list?.pay_run_list || [];
 }
@@ -36,60 +34,42 @@ async function expectOkJson(response, label) {
   return response.json();
 }
 
-async function activeSimplePayCredentialResponse(payoutApi) {
+async function workingSimplePayCredential(payoutApi) {
   const response = await payoutApi.get('/v1/payout-platform/provider-credential/get-list', {
     params: {
       provider_code: 'simplepay',
       is_active: true,
-      limit: 20,
+      limit: 100,
       offset: 0,
     },
   });
-  if (!response.ok()) {
-    return { response, body: await response.json().catch(() => null), credential: null };
-  }
+  test.skip(response.status() === 429, 'Provider credential list is currently rate-limited for this user.');
+  await expect(response, 'provider credential list').toBeOK();
   const body = await response.json();
-  return {
-    response,
-    body,
-    credential: listFrom(body).find((credential) => (
-      credential.provider_code === 'simplepay'
-      && credential.is_active
-      && credential.name === simplePayResourceName
-      && credentialUuid(credential)
-    )),
-  };
-}
+  const credentials = listFrom(body).filter((credential) => (
+    credential.provider_code === 'simplepay'
+    && credential.is_active
+    && credentialUuid(credential)
+  ));
+  test.skip(credentials.length === 0, 'No active SimplePay provider credential exists in this environment.');
 
-async function availableSimplePayPayRuns(payoutApi, credential) {
-  const response = await payoutApi.listPayrollPayRunsResponse({
-    provider_credential_uuid: credentialUuid(credential),
-  });
-  const body = await response.json().catch(() => null);
-  const error = body?.error || {};
-  const upstreamCredentialUnavailable = response.status() === 400
-    && error.code === 'auth'
-    && error.sub_code === 'apikey'
-    && /simplepay.*(?:401|not authorized|does not exist)/i.test(`${error.title || ''} ${error.detail || ''}`);
-
-  test.skip(
-    upstreamCredentialUnavailable,
-    `Active SimplePay credential "${simplePayResourceName}" is rejected by upstream SimplePay (401).`,
-  );
-  expect(response, 'payroll pay run list').toBeOK();
-  return body;
+  const failures = [];
+  for (const credential of credentials) {
+    const payRunsResponse = await payoutApi.listPayrollPayRunsResponse({
+      provider_credential_uuid: credentialUuid(credential),
+    });
+    if (payRunsResponse.ok()) {
+      return { credential, body: await payRunsResponse.json() };
+    }
+    const error = (await payRunsResponse.json().catch(() => null))?.error;
+    failures.push(`${credentialUuid(credential)}: HTTP ${payRunsResponse.status()} ${error?.code || ''}`.trim());
+  }
+  throw new Error(`No active SimplePay credential can list pay runs. ${failures.join('; ')}`);
 }
 
 test.describe('Payout Platform batch payroll import API', () => {
   test('BATCH-PAYROLL-001: active SimplePay credential can list payroll runs', async ({ payoutApi }) => {
-    const result = await activeSimplePayCredentialResponse(payoutApi);
-    test.skip(result.response.status() === 429, 'Provider credential list is currently rate-limited for this user.');
-    expect(result.response, 'provider credential list').toBeOK();
-
-    const credential = result.credential;
-    test.skip(!credential, 'No active SimplePay provider credential exists in this environment.');
-
-    const body = await availableSimplePayPayRuns(payoutApi, credential);
+    const { body } = await workingSimplePayCredential(payoutApi);
     const payRuns = payRunsFrom(body);
 
     expect(Array.isArray(payRuns)).toBeTruthy();
@@ -119,14 +99,7 @@ test.describe('Payout Platform batch payroll import API', () => {
     test.skip(process.env.PLATFORM_ENV !== 'stage', 'SimplePay import mutation is currently approved only for stage/preprod2.');
     test.skip(optionalEnv('ALLOW_MUTATING_BATCH_TESTS') !== 'true', 'Set ALLOW_MUTATING_BATCH_TESTS=true to create real stage draft batches.');
 
-    const result = await activeSimplePayCredentialResponse(payoutApi);
-    test.skip(result.response.status() === 429, 'Provider credential list is currently rate-limited for this user.');
-    expect(result.response, 'provider credential list').toBeOK();
-
-    const credential = result.credential;
-    test.skip(!credential, 'No active SimplePay provider credential exists in this environment.');
-
-    const payRunsBody = await availableSimplePayPayRuns(payoutApi, credential);
+    const { credential, body: payRunsBody } = await workingSimplePayCredential(payoutApi);
     const payRun = payRunsFrom(payRunsBody).find((item) => Number(item.total_amount || 0) > 0);
     test.skip(!payRun, 'A non-empty SimplePay pay run is required for import coverage.');
 

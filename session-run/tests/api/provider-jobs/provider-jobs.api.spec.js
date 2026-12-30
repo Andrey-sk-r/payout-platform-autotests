@@ -90,12 +90,19 @@ test.describe('Payout Platform provider job API', () => {
     expect(Array.isArray(list), 'result.list').toBeTruthy();
   });
 
+  test('JOB-LIST-005: SO-3696 accepts 101 and 1000', async ({ payoutApi }) => {
+    for (const limit of [101, 1000]) {
+      const result = await payoutApi.listProviderJobs({ limit, offset: 0 });
+      expect(providerJobsFrom(result).length).toBeLessThanOrEqual(limit);
+    }
+  });
+
   test('JOB-LIST-NEG-002: provider-job/list rejects limit above swagger maximum', async ({ payoutApi }) => {
     const response = await payoutApi.get('/v1/payout-platform/provider-job/list', {
-      params: { limit: 101, offset: 0 },
+      params: { limit: 1001, offset: 0 },
     });
 
-    await expectNonOk(response, 'limit=101 must be rejected according to swagger maximum 100');
+    await expectNonOk(response, 'SO-3696: limit=1001 must be rejected according to maximum 1000');
   });
 
   test('JOB-LIST-NEG-003: provider-job/list rejects negative offset', async ({ payoutApi }) => {

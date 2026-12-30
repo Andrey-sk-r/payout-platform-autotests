@@ -21,6 +21,7 @@ class PayoutApiClient {
   async requestWithRateLimitRetry(method, path, options = {}) {
     let response;
     let lastError;
+    let refreshed = false;
     const retryDelays = [5_000, 15_000];
 
     for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
@@ -42,6 +43,16 @@ class PayoutApiClient {
         continue;
       }
 
+      // Long MOCK execution waits can outlive a test access token. Refresh only an explicitly scoped runner session; do not retry an intentionally unauthorized request.
+      if (response.status() === 401 && !refreshed && process.env.PLATFORM_AUTO_REFRESH_TOKEN === 'true' && !options.headers?.Authorization && !options.headers?.authorization) {
+        const refresh = this.refreshToken || (this.accessToken === process.env.PLATFORM_ACCESS_TOKEN ? process.env.PLATFORM_REFRESH_TOKEN : null);
+        if (refresh) {
+          await this.refreshJwtToken(refresh);
+          refreshed = true;
+          attempt -= 1;
+          continue;
+        }
+      }
       if (response.status() !== 429 || attempt === retryDelays.length) {
         return response;
       }
@@ -108,7 +119,7 @@ class PayoutApiClient {
     const response = await this.request.post('/v1/payout-platform/auth/refresh-token', {
       data: { refresh_token: refreshToken },
     });
-    await expect(response, 'refresh JWT token').toBeOK();
+    expect(response.ok(), `refresh JWT token: HTTP ${response.status()}`).toBe(true);
 
     const body = await response.json();
     this.accessToken = body.result.access_token;
@@ -512,7 +523,21 @@ class PayoutApiClient {
   }
 
   async requestBatchApprovalOtp(data) {
-    return this.post('/v1/payout-platform/batch/otp/request', { data });
+    // Opt-in regression coordination: respect the server's actual six-minute OTP cooldown.
+    // Do not change the default behavior for tests that assert wait_timeout itself.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const response = await this.post('/v1/payout-platform/batch/otp/request', { data });
+      if (response.ok() || process.env.PLATFORM_WAIT_APPROVAL_OTP !== 'true' || attempt === 2) return response;
+      const body = await response.json();
+      if (body.error?.code !== 'wait_timeout') return response;
+      const detail = body.error.detail || '';
+      const seconds = detail.match(/wait_sec=(\d+)/i);
+      const human = detail.match(/Wait time (?:(\d+)m)?(?:(\d+)s)?/i);
+      const waitSec = seconds ? Number(seconds[1]) : human ? 60 * Number(human[1] || 0) + Number(human[2] || 0) : 0;
+      if (waitSec <= 0 || waitSec > 360) return response;
+      console.log('Approval OTP cooldown: waiting ' + waitSec + ' seconds');
+      await new Promise(resolve => setTimeout(resolve, (waitSec + 2) * 1000));
+    }
   }
 
   async approveBatch(data) {

@@ -121,9 +121,9 @@ async function waitForListRequest(page, predicate, action) {
     if (!response.url().includes('/provider-credential/get-list')) return false;
     const params = new URL(response.url()).searchParams;
     return predicate(params);
-  });
-  await action();
-  return responsePromise;
+  }, { timeout: 20_000 });
+  const [response] = await Promise.all([responsePromise, action()]);
+  return response;
 }
 
 async function integrationRow(page, name) {
@@ -139,12 +139,14 @@ test.describe.serial('Settings Integrations', () => {
   const suffix = Date.now();
   const initialName = `QA Payroll Sync ${suffix}`;
   const updatedName = `QA Payroll Sync Updated ${suffix}`;
-  const initialClientId = `qa-payroll-${suffix}`;
+  // SO-5029: create a synthetic credential using a numeric company ID.
+  const initialClientId = String(suffix);
 
   test.beforeAll(async ({ browser }, testInfo) => {
     testInfo.setTimeout(240_000);
     api = await playwrightRequest.newContext();
     page = await getSessionPage(browser);
+    page.setDefaultTimeout(20_000);
     const tokenPair = await login(page, api);
     accessToken = tokenPair.access_token;
 
@@ -155,7 +157,7 @@ test.describe.serial('Settings Integrations', () => {
       api_key: `qa-api-key-${suffix}`,
       is_active: true,
     });
-    expect(response, 'create disposable integration').toBeOK();
+    await expect(response, 'create disposable integration').toBeOK();
     const body = await response.json();
     uuid = body.result.credential.uuid;
   });
@@ -186,7 +188,7 @@ test.describe.serial('Settings Integrations', () => {
     await expect(page.getByRole('columnheader', { name: 'Status' })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Created at' })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Updated at' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Per page' })).toHaveText('50');
+    await expect(page.getByRole('button', { name: 'Per page' })).toHaveText(/^50(?: per page)?$/i);
   });
 
   test('INT-UI-003: name filter is sent to get-list', async () => {
@@ -199,16 +201,17 @@ test.describe.serial('Settings Integrations', () => {
     await expect(await integrationRow(page, initialName)).toBeVisible();
   });
 
-  test('INT-UI-004: provider_code and is_active filters are sent to get-list', async () => {
-    await page.getByPlaceholder('Search by name').fill('');
-    await waitForListRequest(
+  test('INT-UI-004: SimplePay scope and active-status filter are sent to get-list', async () => {
+    // SO-5128: the SimplePay integration list is server-filtered by provider_code.
+    // The current Lightweight view has no provider selector; verify the actual network
+    // scope independently of the visible status filter. Multi-provider UI requires its own setup.
+    const initial = await waitForListRequest(
       page,
-      (params) => params.get('provider_code') === 'simplepay',
-      async () => {
-        await page.getByRole('button', { name: 'Provider filter' }).click();
-        await page.getByRole('option', { name: 'SimplePay' }).click();
-      },
+      (params) => params.get('provider_code') === 'simplepay' && params.has('limit'),
+      () => page.goto('/settings/integrations'),
     );
+    expect(initial.ok()).toBeTruthy();
+    await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible();
     const response = await waitForListRequest(
       page,
       (params) => params.get('provider_code') === 'simplepay' && params.get('is_active') === 'true',
@@ -218,15 +221,15 @@ test.describe.serial('Settings Integrations', () => {
       },
     );
     expect(response.ok()).toBeTruthy();
+    await expect(await integrationRow(page, initialName)).toBeVisible();
   });
-
   test('INT-UI-005: changing page size sends limit and resets offset', async () => {
     const response = await waitForListRequest(
       page,
       (params) => params.get('limit') === '15' && params.get('offset') === '0',
       async () => {
         await page.getByRole('button', { name: 'Per page' }).click();
-        await page.getByRole('option', { name: '15' }).click();
+        await page.getByRole('option', { name: /^15(?: per page)?$/i }).click();
       },
     );
     expect(response.ok()).toBeTruthy();
@@ -314,7 +317,7 @@ test.describe.serial('Settings Integrations', () => {
       limit: 1,
       offset: 1,
     });
-    expect(response).toBeOK();
+    await expect(response).toBeOK();
     const body = await response.json();
     expect(body.result.list.length).toBeLessThanOrEqual(1);
   });

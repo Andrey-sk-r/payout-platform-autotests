@@ -151,7 +151,7 @@ async function createDestinationWithTimeoutRecovery({
       return await waitForBeneficiaryRequest(
         page,
         'create-destination',
-        () => createButton.click(),
+        () => createButton.click({ timeout: 15_000 }),
       );
     } catch (error) {
       if (!/waitForResponse.*Timeout|Timeout.*waiting for event/i.test(error.message || '')) throw error;
@@ -296,16 +296,17 @@ function editCommentTextbox(dialog) {
   return dialog.getByRole('textbox', { name: /Comment/i });
 }
 
+// SO-3972: beneficiary details live on a standalone page, not a dialog.
 function detailsDialog(page) {
-  return page.getByRole('dialog', { name: /View beneficiary|Beneficiary Details/i });
+  return page;
 }
 
 async function waitForDetailsLoaded(page, displayName) {
   const dialog = detailsDialog(page);
-  await expect(dialog).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveURL(/\/beneficiaries\/[^/?]+(?:\?.*)?$/, { timeout: 20_000 });
 
   for (let attempt = 1; attempt <= 5; attempt += 1) {
-    if (await dialog.getByText(displayName).isVisible({ timeout: 2_000 }).catch(() => false)) {
+    if (await page.getByRole('heading', { name: displayName, exact: true }).isVisible({ timeout: 2_000 }).catch(() => false)) {
       await expect(dialog.getByRole('button', { name: /^Add$/i })).toBeVisible({ timeout: 10_000 });
       return dialog;
     }
@@ -346,6 +347,7 @@ test.describe.serial('Beneficiaries UI actions', () => {
     await fs.rm(historyBeneficiaryPath, { force: true });
     api = await playwrightRequest.newContext();
     page = await getSessionPage(browser);
+    page.setDefaultTimeout(20_000);
     const tokenPair = await login(page, api);
     accessToken = tokenPair.access_token;
   });
@@ -409,7 +411,7 @@ test.describe.serial('Beneficiaries UI actions', () => {
     const row = await searchBeneficiary(page, displayName);
     await expect(row).toContainText(/Pending/i);
     await expect(row.getByRole('button', { name: /Review/i })).toBeVisible();
-    await expect(row.getByRole('button', { name: 'View', exact: true })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'View', exact: true })).toHaveCount(0);
     await screenshot(page, 'created-pending-row');
   });
 
@@ -435,7 +437,7 @@ test.describe.serial('Beneficiaries UI actions', () => {
 
     const approvedRow = await searchBeneficiary(page, displayName);
     await expect(approvedRow).toContainText(/Approved/i);
-    await expect(approvedRow.getByRole('button', { name: 'View', exact: true })).toBeVisible();
+    await expect(approvedRow.getByRole('button', { name: 'View', exact: true })).toHaveCount(0);
     await expect(approvedRow.getByRole('button', { name: /Review/i })).toHaveCount(0);
     await screenshot(page, 'approved-row');
   });
@@ -444,13 +446,13 @@ test.describe.serial('Beneficiaries UI actions', () => {
     beneficiaryUuid = await ensureApprovedDestination(api, accessToken, prerequisite());
     await openBeneficiaries(page);
     const row = await searchBeneficiary(page, displayName);
-    await row.getByRole('button', { name: 'View', exact: true }).click();
+    await row.click();
 
     const dialog = await waitForDetailsLoaded(page, displayName);
     await screenshot(page, 'details-view');
 
     await dialog.getByRole('button', { name: /^Edit$/i }).click();
-    const commentInput = editCommentTextbox(dialog);
+    const commentInput = page.locator('textarea').first();
     await commentInput.fill(updatedComment);
     await screenshot(page, 'comment-edit-filled');
 
@@ -460,7 +462,7 @@ test.describe.serial('Beneficiaries UI actions', () => {
       () => dialog.getByRole('button', { name: /^Save$/i }).click(),
     );
     await expectResponseOk(updateResponse, 'update beneficiary comment');
-    await expect(dialog).toContainText(updatedComment);
+    await expect(page.getByText(updatedComment, { exact: true })).toBeVisible();
 
     const upload = dialog.locator('input[type="file"]').first();
     await upload.setInputFiles({
@@ -472,15 +474,16 @@ test.describe.serial('Beneficiaries UI actions', () => {
       ),
     });
     await page.waitForResponse((response) => response.url().includes('/beneficiary/document-upload') && response.ok(), { timeout: 30_000 });
-    await expect(dialog).toContainText('beneficiary-ui-note.png');
+    await expect(page.getByText('beneficiary-ui-note.png', { exact: true })).toBeVisible();
     await screenshot(page, 'attachment-uploaded');
 
-    const deleteResponse = await waitForBeneficiaryRequest(
-      page,
-      'document-delete',
-      () => dialog.getByRole('button', { name: /Delete beneficiary-ui-note\.png/i }).click(),
-    );
+    const deleteResponse = await waitForBeneficiaryRequest(page, 'document-delete', async () => {
+      await page.getByRole('button', { name: /Delete beneficiary-ui-note\.png/i }).click();
+      const confirm = page.getByRole('dialog');
+      if (await confirm.count()) await confirm.getByRole('button', { name: /Delete|Confirm/i }).last().click();
+    });
     await expectResponseOk(deleteResponse, 'delete beneficiary attachment');
+    await expect(page.getByText('beneficiary-ui-note.png', { exact: true })).toHaveCount(0);
     await screenshot(page, 'attachment-deleted');
   });
 
@@ -488,7 +491,7 @@ test.describe.serial('Beneficiaries UI actions', () => {
     beneficiaryUuid = await ensureApprovedDestination(api, accessToken, prerequisite());
     await openBeneficiaries(page);
     let row = await searchBeneficiary(page, displayName);
-    await row.getByRole('button', { name: 'View', exact: true }).click();
+    await row.click();
 
     let dialog = await waitForDetailsLoaded(page, displayName);
     const addButton = dialog.getByRole('button', { name: /^Add$/i });
@@ -510,7 +513,10 @@ test.describe.serial('Beneficiaries UI actions', () => {
       await expectResponseOk(createDestinationResponse, 'create PayShap destination');
     }
 
-    await dialog.getByRole('button', { name: /^Close$/i }).last().click();
+    // Destination creation may update or navigate the standalone page. Re-read the exact new
+    // pending method before opening the list deterministically for the review scenario.
+    await expect.poll(async () => (await beneficiaryDestinations(api, accessToken, beneficiaryUuid)).some(d => d.status === 'pending' && JSON.stringify(d).includes(secondPayShap)), { timeout: 30_000 }).toBe(true);
+    await openBeneficiaries(page);
     row = await searchBeneficiary(page, displayName);
     await expect(row).toContainText(/Pending Changes/i);
     await expect(row.getByRole('button', { name: /Review/i })).toBeVisible();
@@ -540,7 +546,7 @@ test.describe.serial('Beneficiaries UI actions', () => {
     beneficiaryUuid = await ensureApprovedDestination(api, accessToken, prerequisite());
     await openBeneficiaries(page);
     const row = await searchBeneficiary(page, displayName);
-    await row.getByRole('button', { name: 'View', exact: true }).click();
+    await row.click();
 
     const dialog = await waitForDetailsLoaded(page, displayName);
     await dialog.getByLabel('Destination actions').first().click();

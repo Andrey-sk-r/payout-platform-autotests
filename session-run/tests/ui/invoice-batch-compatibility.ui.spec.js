@@ -1,9 +1,10 @@
 const { test, expect } = require('@playwright/test');
 const { invoiceFixture, uniqueUpload } = require('../fixtures/invoice-test-assets');
-const { getSessionPage } = require('../fixtures/session-auth');
+
 
 test.setTimeout(420_000);
-test.describe.configure({ mode: 'serial' });
+// Each invoice scenario creates an isolated fixture. With one worker they run sequentially,
+// but a real failure must not suppress the remaining invoice results.
 
 function parseWaitTimeoutMs(text) {
   const match = text.match(/Wait time\s*(?:(\d+)m)?(?:(\d+)s)?/i);
@@ -27,52 +28,57 @@ async function requestOtpToken(api) {
   }
 }
 
-async function login(page, api) {
-  await page.goto('/dashboard');
-  if (!page.url().includes('/login')) return;
 
-  let accessToken;
-  page.on('response', async (response) => {
-    if (response.url().endsWith('/v1/payout-platform/auth/login') && response.ok()) {
-      accessToken = (await response.json()).result.access_token;
+let invoiceContext;
+let activeTokenPair;
+
+// The app rotates refresh tokens. Isolate each invoice scenario instead of
+// sharing the same token/storage file across failing/restarted Playwright workers.
+async function freshInvoicePage(browser, request) {
+  const tempToken = await requestOtpToken(request);
+  const loginResponse = await request.post(process.env.PLATFORM_API_BASE_URL + '/v1/payout-platform/auth/login', {
+    data: { email: process.env.PLATFORM_USER_EMAIL, temp_token: tempToken, otp_code: process.env.PLATFORM_EMAIL_OTP },
+  });
+  await expect(loginResponse, 'invoice session login').toBeOK();
+  activeTokenPair = (await loginResponse.json()).result;
+  invoiceContext = await browser.newContext({ baseURL: process.env.PLATFORM_BASE_URL, viewport: { width: 1440, height: 900 } });
+  const page = await invoiceContext.newPage();
+  page.setDefaultTimeout(20_000);
+  // Follow the same bootstrap used by session-auth.setup.js; account tokens
+  // are scoped to this isolated context and refreshed by the application.
+  await page.goto('/login');
+  await page.evaluate(refreshToken => {
+    localStorage.setItem('pp.tokens', JSON.stringify({ refreshToken }));
+  }, activeTokenPair.refresh_token);
+  const refresh = page.waitForResponse(r => r.url().endsWith('/auth/refresh-token') && r.request().method() === 'POST', { timeout: 30_000 });
+  await page.goto('/dashboard');
+  const response = await refresh;
+  expect(response.ok(), 'frontend session refresh').toBeTruthy();
+  activeTokenPair = (await response.json()).result;
+  await expect(page).toHaveURL(/dashboard/);
+  page.on('response', async response => {
+    if (response.ok() && response.url().endsWith('/auth/refresh-token')) {
+      const current = (await response.json().catch(() => ({}))).result;
+      if (current?.access_token) activeTokenPair = current;
     }
   });
-
-  await page.goto('/login');
-  await page.getByRole('textbox', { name: /Email/i }).fill(process.env.PLATFORM_USER_EMAIL);
-  await page.getByRole('textbox', { name: /Password/i }).fill(process.env.PLATFORM_USER_PASSWORD);
-  await page.getByRole('button', { name: 'Send OTP' }).click();
-  try {
-    await page.waitForURL(/\/otp/, { timeout: 35_000 });
-  } catch {
-    await page.getByRole('button', { name: 'Enter existing OTP code' }).click();
-    try {
-      await page.waitForURL(/\/otp/, { timeout: 30_000 });
-    } catch {
-      const tempToken = await requestOtpToken(api);
-      await page.evaluate(
-        ({ email, tempToken: token }) => localStorage.setItem('pp.temp_auth', JSON.stringify({ email, temp_token: token })),
-        { email: process.env.PLATFORM_USER_EMAIL, tempToken },
-      );
-      await page.goto('/otp');
-    }
-  }
-  await page.getByText('OTP verification').waitFor({ timeout: 15_000 });
-  const otpInput = page.locator('input').first();
-  await otpInput.click();
-  await otpInput.pressSequentially(process.env.PLATFORM_EMAIL_OTP, { delay: 25 });
-  try {
-    await page.waitForURL((url) => !url.pathname.includes('/login') && !url.pathname.includes('/otp'), { timeout: 12_000 });
-  } catch {
-    const verify = page.getByRole('button', { name: /Verify/i });
-    if (await verify.isEnabled().catch(() => false)) await verify.click();
-    await page.waitForURL((url) => !url.pathname.includes('/login') && !url.pathname.includes('/otp'), { timeout: 45_000 });
-  }
-  await expect.poll(() => accessToken).toBeTruthy();
+  return page;
 }
 
+async function login(page) {
+  // A fresh, isolated authenticated page is already navigated to Dashboard.
+  // Never send the fixed Stage OTP again just because a previous test changed route.
+  await expect(page).not.toHaveURL(/\/login|\/otp/);
+}
+
+test.afterEach(async () => {
+  await invoiceContext?.close();
+  invoiceContext = undefined;
+  activeTokenPair = undefined;
+});
+
 async function waitForTerminalParse(row) {
-  await expect(row.getByText(/parsing…|Processing|Pending/i)).toHaveCount(0, { timeout: 90_000 });
+  await expect(row.getByText(/^parsing(?:[.…:]*)$|^Processing$|^Pending$/i)).toHaveCount(0, { timeout: 90_000 });
 }
 
 function escaped(value) {
@@ -82,7 +88,7 @@ function escaped(value) {
 async function uploadInvoice(page, fixturePath, prefix, testInfo, { waitForTerminal = true } = {}) {
   const upload = uniqueUpload(fixturePath, prefix, testInfo);
   await page.goto('/invoice-inbox?page=1&limit=25');
-  await page.getByRole('button', { name: 'Upload invoice' }).click();
+  await page.getByRole('button', { name: 'Upload invoice' }).first().click();
   await page.locator('input[type="file"]').setInputFiles(upload);
   await page.getByRole('button', { name: 'Upload', exact: true }).click();
 
@@ -112,53 +118,172 @@ async function createDraftFromSelection(page, expectedFileNames) {
 
 async function createDraftFromFixture(page, fixturePath, prefix, testInfo) {
   const uploaded = await uploadInvoice(page, fixturePath, prefix, testInfo);
-  await expect(uploaded.row.getByText('new', { exact: true })).toBeVisible();
+  await expect(uploaded.row.getByText(/^new$/i)).toBeVisible();
   await selectInvoice(uploaded.row);
   const batchUuid = await createDraftFromSelection(page, [uploaded.fileName]);
   expect(batchUuid, 'created draft batch uuid').toBeTruthy();
-  await expect(page.getByRole('button').filter({ hasText: uploaded.fileName })).toBeVisible({ timeout: 45_000 });
+  await expect(invoiceRow(page, uploaded.fileName)).toBeVisible({ timeout: 45_000 });
   return { ...uploaded, batchUuid };
 }
 
-async function openOnlyLineEditor(page) {
-  const edit = page.getByRole('button', { name: 'Edit recipient' });
-  await expect(edit).toHaveCount(1, { timeout: 45_000 });
-  await edit.click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Invoice');
-  return dialog;
+// SO-3963/SO-4087: the filename is the accessible name of the receipt icon.
+function invoiceRow(page, fileName) {
+  return page.getByRole('row').filter({ has: page.getByLabel(new RegExp(escaped(fileName))) });
 }
-
-async function detachAndAttach(page, fileName) {
-  const dialog = await openOnlyLineEditor(page);
-  await dialog.getByRole('button', { name: 'Detach invoice' }).click();
-  await expect(dialog).toContainText('No invoice attached');
-  await dialog.getByRole('button', { name: 'Attach invoice' }).click();
-  const picker = page.getByRole('dialog', { name: 'Select invoice' });
-  await expect(picker).toBeVisible();
-  await picker.getByRole('button', { name: `Select ${fileName}` }).click();
-  await expect(picker).toBeHidden({ timeout: 30_000 });
-  await expect(dialog).toContainText(fileName);
-  return dialog;
+async function openLineDetails(page, fileName) {
+  const row = invoiceRow(page, fileName);
+  await expect(row).toHaveCount(1, { timeout: 45_000 });
+  await row.click();
+  const drawer = page.getByRole('dialog', { name: /Line details|Batch line details/i });
+  await expect(drawer).toBeVisible();
+  return drawer;
 }
-
+async function openOnlyLineEditor(page, fileName) {
+  const drawer = await openLineDetails(page, fileName);
+  await drawer.getByRole('button', { name: 'Edit line', exact: true }).click();
+  const editor = page.getByRole('dialog').last();
+  await expect(editor.getByRole('button', { name: 'Save changes' })).toBeVisible();
+  return editor;
+}
 function summaryCard(page) {
   return page.getByText('Batch Summary', { exact: true }).locator('..').locator('..');
 }
-
-async function metricValue(container, label) {
-  const content = await container.innerText();
-  const match = content.match(new RegExp(`${label}\\s+([^\\n]+)`, 'i'));
-  expect(match, `${label} is present in the batch summary`).toBeTruthy();
-  return match[1].trim();
+async function expectSummaryAmounts(page, batch) {
+  const summary = summaryCard(page);
+  for (const [label, value] of [['Total amount', batch.total_amount], ['Total fee', batch.total_fee_amount], ['Grand total', batch.grand_total]]) {
+    const amount = Number(value).toFixed(2).replace('.', '[,.]');
+    await expect(summary).toContainText(new RegExp(label + '\\s*R\\s*' + amount, 'i'));
+  }
 }
-
 function invoiceEditor(page) {
   return page.getByRole('dialog', { name: 'Edit invoice data' });
 }
 
-function recipientEditor(page) {
-  return page.getByRole('dialog').filter({ hasText: 'Internal reference' });
+// Setup/readback uses the same authenticated session as the browser. Mutations
+// only target the disposable invoice or draft created in its own scenario.
+function stageHeaders() {
+  if (!activeTokenPair?.access_token) throw Error('Invoice test session not authenticated');
+  return { Authorization: activeTokenPair.access_token, Accept: 'application/json' };
+}
+async function apiCall(request, method, route, { data, params, multipart } = {}) {
+  const response = await request[method](process.env.PLATFORM_API_BASE_URL + '/v1/payout-platform/' + route, {
+    headers: stageHeaders(), ...(data ? { data } : {}), ...(params ? { params } : {}), ...(multipart ? { multipart } : {}),
+  });
+  const body = await response.json().catch(() => ({}));
+  return { response, body, result: body.result, error: body.error };
+}
+async function apiOk(request, method, route, options) {
+  const r = await apiCall(request, method, route, options);
+  await expect(r.response, route).toBeOK();
+  return r.result;
+}
+async function readInvoice(request, uuid) {
+  const list = await apiOk(request, 'get', 'invoice-inbox/list', { params: { limit: 100, include_archived: true } });
+  const doc = list.list.find(x => x.invoice_inbox_uuid === uuid);
+  expect(doc, 'exact invoice UUID must exist').toBeTruthy();
+  return doc;
+}
+async function readBatch(request, uuid) {
+  return (await apiOk(request, 'get', 'batch/get-by-uuid', { params: { batch_uuid: uuid, include_items: true } })).batch;
+}
+function draftLine(batch) {
+  expect(batch.status).toBe('draft');
+  expect(batch.draft_line_items).toHaveLength(1);
+  return batch.draft_line_items[0];
+}
+function assertMoney(value, expected) {
+  expect(Number(value)).toBeCloseTo(Number(expected), 2);
+}
+function assertError(result, code) {
+  expect(result.response.status()).toBe(400);
+  const actual = result.error?.sub_code || result.error?.code || '';
+  expect(actual).toContain(code);
+}
+
+// A genuine UTF-8 invoice and unique business identifiers keep old seeds from
+// silently turning a positive scenario into a duplicate/conflict case.
+function syntheticInvoice(testInfo, { supplier, bankAccount, currency = 'ZAR' } = {}) {
+  const stamp = Date.now() + '-' + testInfo.parallelIndex + '-' + testInfo.retry;
+  const account = bankAccount || ('620' + String(Date.now()).slice(-8));
+  const name = supplier || ('Codex QA Invoice Supplier ' + stamp.replaceAll('-', ' '));
+  const fileName = 'QA-INV-' + stamp + '.txt';
+  const lines = [
+    'TAX INVOICE', 'Invoice Number: QA-' + stamp, 'Supplier: ' + name, 'Customer: QA Sandbox',
+    'Invoice Date: ' + new Date().toISOString().slice(0,10), 'Due Date: ' + new Date(Date.now()+30*86400000).toISOString().slice(0,10), 'Currency: ' + currency,
+    'Description: Consulting services', 'Quantity: 1', 'Subtotal: ' + currency + ' 100.00',
+    'VAT: ' + currency + ' 15.00', 'Total incl VAT: ' + currency + ' 115.00', 'Amount due: ' + currency + ' 115.00',
+    'Bank: FNB', 'Account number: ' + account, 'Branch code: 250655',
+  ];
+  return { name: fileName, mimeType: 'text/plain', buffer: Buffer.from(lines.join('\n') + '\n', 'utf8'), supplier: name, bankAccount: account };
+}
+async function uploadSynthetic(request, testInfo, options) {
+  const fixture = syntheticInvoice(testInfo, options);
+  const result = await apiOk(request, 'post', 'invoice-inbox/upload', {
+    multipart: { file: { name: fixture.name, mimeType: fixture.mimeType, buffer: fixture.buffer } },
+  });
+  return { ...fixture, uuid: result.document.invoice_inbox_uuid, initialParse: result.document.parse_status };
+}
+async function waitParsed(request, invoice) {
+  await expect.poll(async () => (await readInvoice(request, invoice.uuid)).parse_status, { timeout: 90_000, intervals: [1000, 2000, 4000] }).toBe('done');
+  const doc = await readInvoice(request, invoice.uuid);
+  assertMoney(doc.invoice_amount, 115);
+  return doc;
+}
+async function createDraft(request, invoice, label) {
+  const result = await apiOk(request, 'post', 'batch/create-from-invoices', {
+    data: { invoice_inbox_uuids: [invoice.uuid], name: 'Codex QA ' + label + ' ' + Date.now() },
+  });
+  const batch = await readBatch(request, result.batch.batch_uuid);
+  expect(batch.status).toBe('draft');
+  return { invoice, batchUuid: batch.batch_uuid, batch };
+}
+async function setupDraft(page, request, testInfo, label, options) {
+  await login(page, request);
+  const invoice = await uploadSynthetic(request, testInfo, options);
+  await waitParsed(request, invoice);
+  const result = await createDraft(request, invoice, label);
+  await page.goto('/payouts/' + result.batchUuid + '/draft');
+  await expect(invoiceRow(page, invoice.name)).toBeVisible({ timeout: 45_000 });
+  return result;
+}
+async function changeInvoice(request, invoice, fields) {
+  const current = await readInvoice(request, invoice.uuid);
+  return (await apiOk(request, 'post', 'invoice-inbox/update', {
+    data: { invoice_inbox_uuid: invoice.uuid, version: current.version, ...fields },
+  })).document;
+}
+async function updateAmount(request, batchUuid, amount) {
+  const line = draftLine(await readBatch(request, batchUuid));
+  return apiCall(request, 'post', 'batch/draft-line/update', {
+    data: { line_uuid: line.line_uuid, amount: String(amount), reference: line.reference, internal_reference: line.internal_reference },
+  });
+}
+async function detachAttach(request, batchUuid, invoiceUuid) {
+  const original = draftLine(await readBatch(request, batchUuid));
+  const payload = { batch_uuid: batchUuid, batch_line_uuid: original.line_uuid };
+  await apiOk(request, 'post', 'batch-line/invoice/detach', { data: payload });
+  expect(draftLine(await readBatch(request, batchUuid)).attached_invoice).toBeFalsy();
+  await apiOk(request, 'post', 'batch-line/invoice/attach', { data: { ...payload, invoice_inbox_uuid: invoiceUuid } });
+  const result = await readBatch(request, batchUuid);
+  expect(draftLine(result).attached_invoice).toBeTruthy();
+  return result;
+}
+async function existingBeneficiary(request, stamp, account, status) {
+  const name = 'Codex QA Existing Supplier ' + stamp;
+  const result = await apiOk(request, 'post', 'beneficiary/create', { data: { display_name: name, creator_comment: 'Invoice conflict control' } });
+  const beneficiary = result.beneficiary?.beneficiary || result.beneficiary;
+  const id = beneficiary.beneficiary_uuid;
+  const created = await apiOk(request, 'post', 'beneficiary/create-destination', { data: {
+    beneficiary_uuid: id, rail: 'eft', bank_identifier: 'fnb', bank_account_number: account, bank_branch_code: '250655',
+  } });
+  const destination = created.destination || created;
+  const destinationUuid = destination.destination_uuid || destination.uuid;
+  if (status === 'approved') {
+    await apiOk(request, 'post', 'beneficiary/destination-change-status', { data: { destination_uuid: destinationUuid, status: 'approved' } });
+  }
+  const details = await apiOk(request, 'get', 'beneficiary/get-details', { params: { beneficiary_uuid: id } });
+  expect(details.beneficiary.beneficiary.destinations.find(d => d.destination_uuid === destinationUuid || d.uuid === destinationUuid)?.status).toBe(status);
+  return { name, id, destinationUuid };
 }
 
 test.describe('Invoice and draft-batch compatibility', () => {
@@ -172,10 +297,10 @@ test.describe('Invoice and draft-batch compatibility', () => {
   });
 
   test('INV-BATCH-001: non-zero ZAR invoice becomes eligible and can target a draft', async ({ browser, request }, testInfo) => {
-    const page = await getSessionPage(browser);
+    const page = await freshInvoicePage(browser, request);
     await login(page, request);
     const { row, fileName } = await uploadInvoice(page, invoiceFixture('validZar'), 'INV-BATCH-ELIGIBLE', testInfo);
-    await expect(row.getByText('new', { exact: true })).toBeVisible();
+    await expect(row.getByText(/^new$/i)).toBeVisible();
     await expect(row).toContainText(/R\s*[1-9]/);
 
     await selectInvoice(row);
@@ -193,37 +318,39 @@ test.describe('Invoice and draft-batch compatibility', () => {
     await expect(createDialog.getByText(fileName, { exact: true })).toBeVisible();
     await createDialog.getByRole('button', { name: 'Create batch', exact: true }).click();
     await page.waitForURL(/\/payouts\/[^/]+\/draft/, { timeout: 45_000 });
-    await expect(page.getByRole('button').filter({ hasText: fileName })).toBeVisible();
+    await expect(invoiceRow(page, fileName)).toBeVisible();
     await expect(page.getByRole('button', { name: /Send for Approval/i })).toBeVisible();
   });
 
-  test('INV-BATCH-002: parsing invoice remains batch-selectable by requirement', async ({ browser, request }, testInfo) => {
-    const page = await getSessionPage(browser);
+  test('INV-BATCH-002: SO-4066 rejects processing invoices until parsing completes', async ({ browser, request }, testInfo) => {
+    const page = await freshInvoicePage(browser, request);
     await login(page, request);
-    const uploaded = await uploadInvoice(
-      page,
-      invoiceFixture('validZar'),
-      'INV-BATCH-PROCESSING',
-      testInfo,
-      { waitForTerminal: false },
-    );
-
-    await expect(uploaded.row.getByText('parsing…', { exact: true })).toBeVisible({ timeout: 45_000 });
-    await selectInvoice(uploaded.row);
-    await expect(page.getByRole('button', { name: 'Create batch (1)' })).toBeEnabled();
-    await createDraftFromSelection(page, [uploaded.fileName]);
-    await expect(page.getByRole('button', { name: /Send for Approval/i })).toBeDisabled();
+    await page.goto('/invoice-inbox?page=1&limit=25');
+    const invoice = await uploadSynthetic(request, testInfo);
+    expect(['pending', 'processing']).toContain(invoice.initialParse);
+    const early = await apiCall(request, 'post', 'batch/create-from-invoices', {
+      data: { name: 'Codex QA processing gate ' + Date.now(), invoice_inbox_uuids: [invoice.uuid] },
+    });
+    assertError(early, 'invoice_inbox_parse_in_progress');
+    // Exercise the UI guard with its own UI upload so a page reload or fast TXT parse
+    // cannot invalidate the processing-state observation. The PNG is a known valid fixture.
+    const uploaded = await uploadInvoice(page, invoiceFixture('validZar'), 'INV-BATCH-PROCESSING-UI', testInfo, { waitForTerminal: false });
+    await expect(uploaded.row.getByText(/^parsing(?:[.…:]*)$/i)).toBeVisible();
+    await expect(uploaded.row.getByRole('checkbox')).toHaveCount(0);
+    await waitParsed(request, invoice);
+    await waitForTerminalParse(uploaded.row);
+    await expect(uploaded.row.getByRole('checkbox')).toBeEnabled();
   });
 
   test('INV-BATCH-003: duplicate invoice warning remains advisory', async ({ browser, request }, testInfo) => {
-    const page = await getSessionPage(browser);
+    const page = await freshInvoicePage(browser, request);
     await login(page, request);
     const fixture = invoiceFixture('validZar');
     const first = await uploadInvoice(page, fixture, 'INV-BATCH-DUPLICATE', testInfo);
     const second = await uploadInvoice(page, fixture, 'INV-BATCH-DUPLICATE', testInfo);
 
-    await expect(first.row.getByText('new', { exact: true })).toBeVisible();
-    await expect(second.row.getByText('new', { exact: true })).toBeVisible();
+    await expect(first.row.getByText(/^new$/i)).toBeVisible();
+    await expect(second.row.getByText(/^new$/i)).toBeVisible();
     await expect(second.row.getByLabel('Possible duplicate of an earlier invoice')).toBeVisible();
 
     await selectInvoice(first.row);
@@ -232,157 +359,219 @@ test.describe('Invoice and draft-batch compatibility', () => {
     await createDraftFromSelection(page, [first.fileName, second.fileName]);
   });
 
-  test('INV-BATCH-004: draft detail grand total must equal the list total', async ({ browser, request }, testInfo) => {
-    const page = await getSessionPage(browser);
-    await login(page, request);
-    const { fileName } = await createDraftFromFixture(page, invoiceFixture('validZar'), 'INV-BATCH-TOTALS', testInfo);
-    await detachAndAttach(page, fileName);
+  test('INV-BATCH-004: draft detail grand total must equal the list total after reattach', async ({ browser, request }, testInfo) => {
+    const page = await freshInvoicePage(browser, request);
+    const { invoice, batchUuid } = await setupDraft(page, request, testInfo, 'INV-BATCH-TOTALS');
+    const drawer = await openLineDetails(page, invoice.name);
+    await expect(drawer.getByRole('button', { name: 'Edit line', exact: true })).toBeVisible();
+    const after = await detachAttach(request, batchUuid, invoice.uuid);
+    assertMoney(after.total_amount, 115);
+    assertMoney(after.grand_total, Number(after.total_amount) + Number(after.total_fee_amount));
     await page.reload();
-
-    const summary = summaryCard(page);
-    await expect(summary).toContainText(/Total amount\s+R\s*[1-9]/i);
-    await expect(summary).toContainText(/Total fee\s+R\s*[1-9]/i);
-    await expect(summary).toContainText(/Grand total\s+R\s*[1-9]/i);
-    const grandTotal = await metricValue(summary, 'Grand total');
-
-    const batchUuid = page.url().match(/\/payouts\/([^/]+)\/draft/)?.[1];
-    expect(batchUuid).toBeTruthy();
+    await expectSummaryAmounts(page, after);
+    const batchName = await page.getByRole('heading', { name: /^Codex QA INV-BATCH-TOTALS / }).innerText();
     await page.goto('/payouts');
-    const batchRow = page.locator(`tr[id="${batchUuid}"]`);
-    await expect(batchRow).toBeVisible({ timeout: 45_000 });
-    await expect(batchRow).toContainText(grandTotal);
+    // The payout list now uses an accessible grid rather than tr[id=uuid].
+    const row = page.getByRole('row', { name: batchName, exact: true });
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    const expected = Number(after.grand_total).toFixed(2).replace('.', '[,.]');
+    await expect(row.getByRole('gridcell', { name: new RegExp('^R\\s*' + expected + '$') })).toBeVisible();
+    await row.click();
+    await expect(page).toHaveURL(new RegExp('/payouts/' + batchUuid + '/draft'));
   });
 
-  test('INV-BATCH-005: an invoice already in another active batch cannot be attached', async ({ browser, request }, testInfo) => {
-    const page = await getSessionPage(browser);
-    await login(page, request);
-    const first = await createDraftFromFixture(page, invoiceFixture('validZar'), 'INV-BATCH-EXCLUSIVE-A', testInfo);
-    const second = await createDraftFromFixture(page, invoiceFixture('validZarSecond'), 'INV-BATCH-EXCLUSIVE-B', testInfo);
-
-    const editor = await openOnlyLineEditor(page);
-    await editor.getByRole('button', { name: 'Detach invoice' }).click();
-    await editor.getByRole('button', { name: 'Attach invoice' }).click();
-    const picker = page.getByRole('dialog', { name: 'Select invoice' });
-    await picker.getByRole('button', { name: `Select ${first.fileName}` }).click();
-    await expect(picker).toBeVisible();
-    await expect(page.getByText('Attach failed', { exact: true })).toBeVisible();
-    await expect(editor).toContainText('No invoice attached');
-
-    await picker.getByRole('button', { name: `Select ${second.fileName}` }).click();
-    await expect(picker).toBeHidden({ timeout: 30_000 });
-    await expect(editor).toContainText(second.fileName);
+  test('INV-BATCH-005: SO-4075 permits partial allocation and rejects a fully allocated invoice', async ({ browser, request }, testInfo) => {
+    const page = await freshInvoicePage(browser, request);
+    const { invoice, batchUuid } = await setupDraft(page, request, testInfo, 'INV-BATCH-ALLOCATION');
+    // Reduce first reservation to R50, then create a second draft with the balance.
+    let result = await updateAmount(request, batchUuid, '50.00');
+    await expect(result.response).toBeOK();
+    assertMoney((await readInvoice(request, invoice.uuid)).remaining_amount, 65);
+    const second = await createDraft(request, invoice, 'INV-BATCH-ALLOCATION-SECOND');
+    assertMoney(draftLine(second.batch).amount, 65);
+    const allocated = await readInvoice(request, invoice.uuid);
+    assertMoney(allocated.allocated_amount, 115);
+    assertMoney(allocated.remaining_amount, 0);
+    expect(allocated.batch_allocations).toHaveLength(2);
+    const third = await apiCall(request, 'post', 'batch/create-from-invoices', {
+      data: { invoice_inbox_uuids: [invoice.uuid], name: 'Codex QA allocation excessive ' + Date.now() },
+    });
+    assertError(third, 'invoice_fully_allocated');
+    result = await updateAmount(request, batchUuid, '50.01');
+    assertError(result, 'invoice_amount_exceeded');
+    assertMoney(draftLine(await readBatch(request, batchUuid)).amount, 50);
+    // Preserve the original attach-to-other-draft negative and its positive control.
+    // The target has its own invoice: detach it first, then attempt the already fully allocated one.
+    const otherInvoice = await uploadSynthetic(request, testInfo);
+    await waitParsed(request, otherInvoice);
+    const other = await createDraft(request, otherInvoice, 'INV-BATCH-ATTACH-TARGET');
+    const otherLine = draftLine(other.batch);
+    const attachment = { batch_uuid: other.batchUuid, batch_line_uuid: otherLine.line_uuid };
+    await apiOk(request, 'post', 'batch-line/invoice/detach', { data: attachment });
+    const deniedAttach = await apiCall(request, 'post', 'batch-line/invoice/attach', {
+      data: { ...attachment, invoice_inbox_uuid: invoice.uuid },
+    });
+    expect(deniedAttach.response.status()).toBe(400);
+    expect(draftLine(await readBatch(request, other.batchUuid)).attached_invoice).toBeFalsy();
+    await apiOk(request, 'post', 'batch-line/invoice/attach', { data: { ...attachment, invoice_inbox_uuid: otherInvoice.uuid } });
+    expect(draftLine(await readBatch(request, other.batchUuid)).attached_invoice).toBeTruthy();
+    await page.goto('/invoice-inbox?page=1&limit=25');
+    await expect(page.getByRole('row').filter({ hasText: invoice.name })).toContainText('In batch');
   });
 
   test('INV-BATCH-006: reattaching an invoice refreshes every draft aggregate', async ({ browser, request }, testInfo) => {
-    const page = await getSessionPage(browser);
-    await login(page, request);
-    const { fileName } = await createDraftFromFixture(page, invoiceFixture('validZar'), 'INV-BATCH-REATTACH', testInfo);
-    const before = await summaryCard(page).innerText();
-    await detachAndAttach(page, fileName);
+    const page = await freshInvoicePage(browser, request);
+    const { invoice, batchUuid, batch } = await setupDraft(page, request, testInfo, 'INV-BATCH-REATTACH');
+    const editor = await openOnlyLineEditor(page, invoice.name);
+    await expect(editor.getByRole('button', { name: 'Edit invoice' })).toBeVisible();
+    const after = await detachAttach(request, batchUuid, invoice.uuid);
+    assertMoney(after.total_amount, batch.total_amount);
+    assertMoney(after.total_fee_amount, batch.total_fee_amount);
+    assertMoney(after.grand_total, batch.grand_total);
     await page.reload();
-    const after = await summaryCard(page).innerText();
-
-    expect(after).toMatch(/Total amount\s+R\s*[1-9]/i);
-    expect(after).toMatch(/Total fee\s+R\s*[1-9]/i);
-    expect(after).toMatch(/Grand total\s+R\s*[1-9]/i);
-    expect(after).toContain(before.match(/Total amount\s+R\s*[^\n]+/i)?.[0] || 'Total amount');
+    await expect(invoiceRow(page, invoice.name)).toBeVisible();
+    await expectSummaryAmounts(page, after);
   });
 
-  test('INV-BATCH-007: correcting an invoice total refreshes its draft line', async ({ browser, request }, testInfo) => {
-    const page = await getSessionPage(browser);
-    await login(page, request);
-    const { fileName } = await createDraftFromFixture(page, invoiceFixture('validZar'), 'INV-BATCH-WRITE-THROUGH', testInfo);
-    await page.getByText(fileName, { exact: true }).last().click();
-    const drawer = page.getByRole('dialog', { name: 'Batch line details' });
-    await expect(drawer).toBeVisible();
-    await drawer.getByRole('button', { name: 'Edit' }).click();
-    const invoiceDialog = invoiceEditor(page);
-    await expect(invoiceDialog.getByLabel('Total (incl. VAT)')).toBeVisible();
-    const unlink = invoiceDialog.getByRole('button', { name: /Unlink total|Link total to Subtotal \+ VAT/i });
+  test('INV-BATCH-007: SO-3251 invoice total and explicit amount due remain independent', async ({ browser, request }, testInfo) => {
+    const page = await freshInvoicePage(browser, request);
+    const { invoice, batchUuid, batch } = await setupDraft(page, request, testInfo, 'INV-BATCH-WRITE-THROUGH');
+    const drawer = await openLineDetails(page, invoice.name);
+    await drawer.getByRole('button', { name: 'Edit invoice', exact: true }).click();
+    const editor = invoiceEditor(page);
+    await expect(editor).toBeVisible();
+    const unlink = editor.getByRole('button', { name: /Unlink total|Link total to Subtotal \+ VAT/i });
     if (await unlink.getAttribute('aria-label') === 'Unlink total') await unlink.click();
-    await invoiceDialog.getByLabel('Total (incl. VAT)').fill('70.88');
-    await invoiceDialog.getByRole('button', { name: 'Save changes' }).click();
-    await expect(invoiceDialog).toBeHidden({ timeout: 30_000 });
+    await editor.getByLabel('Total (incl. VAT)').fill('150.00');
+    await editor.getByRole('button', { name: 'Save changes' }).click();
+    await expect(editor).toBeHidden({ timeout: 30_000 });
+    const updated = await readInvoice(request, invoice.uuid);
+    assertMoney(updated.parsed_data.financial.total_incl_vat, 150);
+    // Explicit amount due was not edited: the payment amount and aggregate stay unchanged.
+    assertMoney(updated.invoice_amount, 115);
+    const after = await readBatch(request, batchUuid);
+    assertMoney(draftLine(after).amount, 115);
+    assertMoney(after.grand_total, batch.grand_total);
     await page.reload();
-
-    await expect(page.getByText(/R\s*70[,.]88/)).toBeVisible();
-    await expect(summaryCard(page)).toContainText(/R\s*70[,.]88/);
+    const reopened = await openLineDetails(page, invoice.name);
+    await expect(reopened).toContainText(/R\s*150[,.]00/);
   });
 
-  test('INV-BATCH-008: non-ZAR invoice edit returns to recipient editing', async ({ browser, request }, testInfo) => {
-    const page = await getSessionPage(browser);
-    await login(page, request);
-    const { fileName } = await createDraftFromFixture(page, invoiceFixture('usd'), 'INV-BATCH-USD', testInfo);
-    await page.getByText(fileName, { exact: true }).last().click();
-    const drawer = page.getByRole('dialog', { name: 'Batch line details' });
-    await expect(drawer).toBeVisible();
-    await drawer.getByRole('button', { name: 'Edit' }).click();
-
-    const invoiceDialog = invoiceEditor(page);
-    const currency = invoiceDialog.getByLabel('Currency');
-    await expect(currency).toHaveValue(/USD/i);
-    await currency.fill('usd');
-    await invoiceDialog.getByRole('button', { name: 'Save changes' }).click();
-    await expect(invoiceDialog).toBeHidden({ timeout: 30_000 });
-
-    await expect(page.getByRole('button', { name: 'Edit recipient' })).toBeVisible();
-    await page.getByRole('button', { name: 'Edit recipient' }).click();
-    const recipientDialog = recipientEditor(page);
-    await expect(recipientDialog).toContainText(/USD/i);
-    await expect(recipientDialog).toContainText(/ZAR currency only|only ZAR/i);
-
-    await recipientDialog.getByRole('button', { name: 'Edit invoice' }).click();
-    const zarDialog = invoiceEditor(page);
-    await zarDialog.getByLabel('Currency').fill('ZAR');
-    await zarDialog.getByRole('button', { name: 'Save changes' }).click();
-    await expect(zarDialog).toBeHidden({ timeout: 30_000 });
-    await page.getByRole('button', { name: 'Edit recipient' }).click();
-    await expect(recipientEditor(page)).not.toContainText(/ZAR currency only|only ZAR/i);
-  });
-
-  test('INV-BATCH-009: use-existing-beneficiary resolves a bank-owner conflict', async ({ browser, request }, testInfo) => {
-    const page = await getSessionPage(browser);
-    await login(page, request);
-    const { fileName } = await createDraftFromFixture(page, invoiceFixture('conflict'), 'INV-BATCH-CONFLICT', testInfo);
-    const editDialog = await openOnlyLineEditor(page);
-    const originalAmount = await editDialog.getByLabel('Amount').inputValue();
-    const originalReference = await editDialog.getByLabel('Reference').inputValue();
-    const beneficiary = editDialog.getByLabel('Beneficiary Name');
-    await expect(beneficiary).toBeVisible({ timeout: 45_000 });
-    await beneficiary.fill('CITRUS SUPPLY - QA DIVISION');
-    const suggestion = page.getByRole('option', { name: /CITRUS SUPPLY - QA DIVISION/i }).first();
-    await expect(suggestion).toBeVisible({ timeout: 45_000 });
-    await suggestion.click();
-    await editDialog.getByRole('button', { name: 'Save changes' }).click();
-    await expect(editDialog).toBeHidden({ timeout: 30_000 });
+  test('INV-BATCH-008: SO-4085 non-ZAR invoice is corrected through Edit invoice', async ({ browser, request }, testInfo) => {
+    const page = await freshInvoicePage(browser, request);
+    const { invoice, batchUuid } = await setupDraft(page, request, testInfo, 'INV-BATCH-USD');
+    await changeInvoice(request, invoice, { currency: 'USD' });
+    let line = draftLine(await readBatch(request, batchUuid));
+    expect((line.validation_errors || []).map(x => x.code)).toContain('invoice_currency_not_supported');
     await page.reload();
-
-    await expect(page.getByText(fileName, { exact: true })).toBeVisible();
-    await expect(summaryCard(page)).toContainText(/Total amount\s+R\s*[1-9]/i);
-    await expect(summaryCard(page)).toContainText(/Grand total\s+R\s*[1-9]/i);
-    const verifiedEditor = await openOnlyLineEditor(page);
-    await expect(verifiedEditor.getByLabel('Amount')).toHaveValue(originalAmount);
-    await expect(verifiedEditor.getByLabel('Reference')).toHaveValue(originalReference);
+    const recipient = await openOnlyLineEditor(page, invoice.name);
+    await expect(recipient).toContainText(/Recipient and bank details are rebuilt from the attached invoice/i);
+    await recipient.getByRole('button', { name: 'Edit invoice', exact: true }).click();
+    const editor = invoiceEditor(page);
+    await expect(editor.getByLabel('Currency')).toHaveValue(/USD/i);
+    await editor.getByLabel('Currency').fill('ZAR');
+    await editor.getByRole('button', { name: 'Save changes' }).click();
+    await expect(editor).toBeHidden({ timeout: 30_000 });
+    await expect(recipient).toBeVisible();
+    line = draftLine(await readBatch(request, batchUuid));
+    expect((line.validation_errors || []).map(x => x.code)).not.toContain('invoice_currency_not_supported');
+    expect(line.validation_status).toBe('valid');
+    assertMoney(line.amount, 115);
   });
 
-  test('INV-BATCH-010: archiving a batch-linked invoice hides and marks it unavailable', async ({ browser, request }, testInfo) => {
-    const page = await getSessionPage(browser);
+  test('INV-BATCH-009: SO-3671 existing approved beneficiary resolves invoice bank-owner conflict', async ({ browser, request }, testInfo) => {
+    const page = await freshInvoicePage(browser, request);
     await login(page, request);
-    const { fileName, batchUuid } = await createDraftFromFixture(page, invoiceFixture('validZarSecond'), 'INV-BATCH-ARCHIVE', testInfo);
+    const stamp = Date.now(), account = '620' + String(stamp).slice(-8);
+    const beneficiary = await existingBeneficiary(request, stamp, account, 'approved');
+    const { invoice, batchUuid, batch } = await setupDraft(page, request, testInfo, 'INV-BATCH-CONFLICT', { supplier: 'Codex QA Different Supplier ' + stamp, bankAccount: account });
+    const before = draftLine(batch);
+    expect(before.validation_errors).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'beneficiary_conflict', suggested_destination_uuid: beneficiary.destinationUuid })]));
+    const drawer = await openLineDetails(page, invoice.name);
+    await drawer.getByRole('button', { name: new RegExp('Use .*' + escaped(beneficiary.name)) }).click();
+    const confirm = page.getByRole('dialog', { name: 'Replace recipient?' });
+    await confirm.getByRole('button', { name: 'Replace', exact: true }).click();
+    await expect(confirm).toBeHidden({ timeout: 30_000 });
+    const after = await readBatch(request, batchUuid);
+    const line = draftLine(after);
+    expect(line.validation_status).toBe('valid');
+    expect((line.validation_errors || []).map(x => x.code)).not.toContain('beneficiary_conflict');
+    expect(line.amount).toBe(before.amount);
+    expect(line.reference).toBe(before.reference);
+    expect(line.internal_reference).toBe(before.internal_reference);
+    assertMoney(after.grand_total, Number(after.total_amount) + Number(after.total_fee_amount));
+  });
+
+  test('INV-BATCH-010: SO-4403 blocks archive with active batch and permits archive after deletion', async ({ browser, request }, testInfo) => {
+    const page = await freshInvoicePage(browser, request);
+    const { invoice, batchUuid } = await setupDraft(page, request, testInfo, 'INV-BATCH-ARCHIVE');
     await page.goto('/invoice-inbox?page=1&limit=25');
-    const row = page.getByRole('row', { name: new RegExp(escaped(fileName)) });
-    await expect(row).toContainText(/Added To Batch|Draft/i);
-    await row.getByRole('button', { name: `Archive ${fileName}` }).click();
+    const row = page.getByRole('row').filter({ hasText: invoice.name });
+    await expect(row).toContainText('In batch');
+    const archive = row.getByRole('button', { name: 'Archive ' + invoice.name });
+    // API guard is authoritative; a missing/disabled button does not itself prove the guard.
+    const refused = await apiCall(request, 'post', 'invoice-inbox/archive', { data: { invoice_inbox_uuid: invoice.uuid } });
+    expect(refused.response.status()).toBe(400);
+    expect((await readInvoice(request, invoice.uuid)).status).toBe('new');
+    await apiOk(request, 'post', 'batch/status/mark-deleted', { data: { batch_uuid: batchUuid } });
+    const released = await readInvoice(request, invoice.uuid);
+    expect(released.batch_usage_state).toBe('not_in_batch');
+    assertMoney(released.remaining_amount, 115);
+    await page.reload();
+    await archive.click();
     const confirm = page.getByRole('dialog', { name: 'Archive invoice?' });
-    await expect(confirm).toBeVisible();
     await confirm.getByRole('button', { name: 'Archive', exact: true }).click();
     await expect(row).toHaveCount(0, { timeout: 30_000 });
+    expect((await readInvoice(request, invoice.uuid)).status).toBe('archived');
+    // The accessible switch input is visually overlaid by the React Aria control.
+    // Use its real keyboard interaction, then verify both state and archived row.
+    const includeArchived = page.getByRole('switch', { name: /Include archived/i });
+    await includeArchived.press('Space');
+    await expect(includeArchived).toBeChecked();
+    await expect(row).toContainText('Archived');
+    await expect(row.getByRole('checkbox')).toHaveCount(0);
+  });
 
-    const archivedSwitch = page.getByRole('switch', { name: /Include archived/i });
-    await archivedSwitch.check();
-    const archived = page.getByRole('row', { name: new RegExp(escaped(fileName)) });
-    await expect(archived).toContainText('Archived');
-    await expect(archived.getByLabel('Archived — cannot be added to a batch')).toBeVisible();
-    await expect(archived.locator(`a[href="/payouts/${batchUuid}/draft"]`)).toBeVisible();
+
+  test('INV-BATCH-SO5801: conflict after auto-created pending recipient must not suggest an unavailable destination', async ({ browser, request }, testInfo) => {
+    const page = await freshInvoicePage(browser, request);
+    const { invoice, batchUuid } = await setupDraft(page, request, testInfo, 'INV-BATCH-SO5801');
+    // Reproduce the independently confirmed sequence from SO-5801 exactly.
+    await changeInvoice(request, invoice, { currency: 'USD' });
+    await detachAttach(request, batchUuid, invoice.uuid);
+    await changeInvoice(request, invoice, { currency: 'ZAR' });
+    await changeInvoice(request, invoice, { total_incl_vat: '150.00' });
+    await changeInvoice(request, invoice, { supplier_name: 'Codex QA Different Supplier ' + Date.now() });
+    const batch = await readBatch(request, batchUuid);
+    const line = draftLine(batch);
+    const conflict = (line.validation_errors || []).find(x => x.code === 'beneficiary_conflict');
+    // If the root cause is fixed by re-resolving the supplier without a conflict,
+    // the line, amount, and invoice relationship must still be valid.
+    if (!conflict) {
+      expect(line.validation_status).toBe('valid');
+      assertMoney(line.amount, 115);
+      expect(line.attached_invoice).toBeTruthy();
+      return;
+    }
+    await page.reload();
+    const drawer = await openLineDetails(page, invoice.name);
+    const use = drawer.getByRole('button', { name: /^Use /i });
+    // If a conflict remains, never offer a removed destination as an actionable choice.
+    if (!conflict.suggested_destination_uuid) {
+      await expect(use).toHaveCount(0);
+      await expect(drawer.getByRole('button', { name: 'Edit invoice', exact: true })).toBeVisible();
+      return;
+    }
+    const details = await apiOk(request, 'get', 'beneficiary/get-details', { params: { beneficiary_uuid: conflict.suggested_beneficiary_uuid } });
+    const available = details.beneficiary.beneficiary.destinations.find(d => (d.destination_uuid || d.uuid) === conflict.suggested_destination_uuid);
+    expect(available, 'SO-5801: suggested destination must still exist in the beneficiary catalog').toBeTruthy();
+    expect(['pending', 'approved']).toContain(available.status);
+    await use.click();
+    const confirm = page.getByRole('dialog', { name: 'Replace recipient?' });
+    await confirm.getByRole('button', { name: 'Replace', exact: true }).click();
+    await expect(confirm).toBeHidden({ timeout: 30_000 });
+    const final = draftLine(await readBatch(request, batchUuid));
+    expect(final.validation_status).toBe('valid');
+    assertMoney(final.amount, 115);
   });
 });

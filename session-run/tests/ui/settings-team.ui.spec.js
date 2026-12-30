@@ -167,8 +167,9 @@ test.describe.serial('Settings Team UI', () => {
   let accessToken;
   let userUuid;
   const suffix = Date.now();
-  const email = `stage.team.ui.${suffix}@email.com`;
-  const updatedEmail = `stage.team.ui.updated.${suffix}@email.com`;
+  const email = `stage.team.ui.${suffix}@example.com`;
+  // Identity cannot change before accepting an invitation (SO-3600/SO-3727).
+  const updatedEmail = email;
   const phone = `2783${String(suffix).slice(-7)}`;
 
   test.beforeAll(async ({ browser }, testInfo) => {
@@ -253,7 +254,7 @@ test.describe.serial('Settings Team UI', () => {
     expect(resendResponse.ok(), 'resend invite').toBeTruthy();
   });
 
-  test('TEAM-UI-003: edit user updates row data', async () => {
+  test('TEAM-UI-003: pending user identity locked, roles editable', async () => {
     await openTeam(page);
     await page.getByPlaceholder('Search by name or email').fill(email);
     const row = await teamRow(page, email);
@@ -263,8 +264,10 @@ test.describe.serial('Settings Team UI', () => {
     await page.getByRole('menuitem', { name: 'Edit user' }).click();
     const dialog = page.getByRole('dialog', { name: 'Update User' });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('textbox', { name: 'First Name' }).fill('Zanele');
-    await dialog.getByRole('textbox', { name: 'Email' }).fill(updatedEmail);
+    await expect(dialog.getByText('Personal details are locked')).toBeVisible();
+    for (const field of ['First Name', 'Last Name', 'Email', 'Phone']) {
+      await expect(dialog.getByRole('textbox', { name: field })).toHaveAttribute('readonly', '');
+    }
     await dialog.getByText('Checker').click();
     await screenshot(page, 'edit-user-form');
 
@@ -279,7 +282,8 @@ test.describe.serial('Settings Team UI', () => {
     await page.getByPlaceholder('Search by name or email').fill(updatedEmail);
     const updatedRow = await teamRow(page, updatedEmail);
     await expect(updatedRow).toBeVisible();
-    await expect(updatedRow).toContainText('Zanele');
+    await expect(updatedRow).toContainText(email);
+    await expect(updatedRow).toContainText(/Pending/i);
     await expect(updatedRow).toContainText('Checker');
   });
 
